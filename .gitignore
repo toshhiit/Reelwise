@@ -6,3 +6,5 @@ debug/
 # собранное (выкладывается в релизы GitHub)
 dist/
 *.new
+__pycache__/
+tools/sim/phys.json

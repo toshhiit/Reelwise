@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.1"
+global APP_NAME := "Reelwise", APP_VER := "2.2"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -60,7 +60,8 @@ global FishVar := Integer(Ld("Colors", "FishVariation", 8))
 global BarColor := Integer(Ld("Colors", "Bar", "0xF1F1F1"))
 global BarVar := Integer(Ld("Colors", "BarVariation", 18))
 global EquipKey := Ld("Cast", "EquipKey", "")
-global CastHoldMs := Integer(Ld("Cast", "CastHoldMs", 900))
+global CastHoldMs := Integer(Ld("Cast", "CastHoldMs", 900))   ; запасной заброс по времени (шкалу не нашли)
+global CastPower := Integer(Ld("Cast", "PowerPct", 100))       ; до какой доли шкалы бросать; 100 = Perfect
 global ShakeIntervalMs := Integer(Ld("Shake", "EnterIntervalMs", 120))
 global ShakeTimeoutMs := Integer(Ld("Shake", "ShakeTimeoutMs", 30000))
 global Stiffness := Integer(Ld("Reel", "Stiffness", 6))        ; 1-10: как резко тянуть к рыбе
@@ -117,6 +118,13 @@ global QPF := 0
 DllCall("QueryPerformanceFrequency", "int64*", &QPF)
 global Cap := 0
 global FISH_STD := 0x434B5B, BAR_STD := 0xF1F1F1
+; рыба Chasm Stalker — тёмно-красная «таблетка» ровно 127,53,53 (стрелки на зоне 104–118,43–50 — дальше FishVar)
+global FISH_CHASM := 0x7F3535, ChasmFish := false
+; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
+global WallL := "", WallR := "", WallKey := "", WallCL := 1e9, WallNL := 0, WallCR := -1e9, WallNR := 0
+global WALL_REST := 0.5
+global Sess := 0                                   ; итог текущего запуска — SessionStart/SessionSummary
+global CalibLeft := 0                              ; сколько рыб ещё калибровать (F10) — CalibrateNext
 global LastFx := "", LastFxMiss := 99, LearnF := [], LearnB := [], LearnP := [], LearnLast := 0
 global ReelStartMs := 0, AriaTrack := false                          ; дорожка Aria видна в последнем кадре
 global AriaTop := 800                              ; сколько строк над полосой захватываем (до y≈120 экрана)
@@ -159,7 +167,7 @@ if QuitAfter
 BuildGui() {
     global G, StatusTxt, StatsTxt, BtnStart, BtnTest, TabFish, TabApp, LogBox, FooterTxt, BtnGear, ColLine
     global PrevFish, PrevBar, SeeTxt, RegionTxt, TgAria, AriaHint
-    global EdCast, EdKp, EdKd, EdShake, EdAfter, EdLag, EdEquip, TgAuto
+    global EdCast, EdKp, EdKd, EdShake, EdAfter, EdLag, EdEquip, TgAuto, SlPower, PowerTxt
     global ATextTxt, AMutTxt, AInfoTxt, ACoordTxt, EdTargets, EdDelay1, EdDelay2, EdMax, TgKey1
     global TgTop, TgHints, TgHide, TgUpd, BuildCol
 
@@ -249,6 +257,12 @@ BuildGui() {
     Add(T, "Text", "x" R " y290 w" RW " h34 BackgroundTrans"
         , "Shake жмётся клавишей Enter — включи в игре навигацию по интерфейсу (клавиша \). "
         . "Слот удочки пустой — удочка уже в руке.")
+    ; сила заброса: макрос смотрит на шкалу и отпускает на нужной доле; 100% = Perfect
+    G.SetFont("s10 norm c" C_TXT, "Segoe UI")
+    PowerTxt := Add(T, "Text", "x" R " y334 w" RW " h20 BackgroundTrans", "")
+    SlPower := Add(T, "Slider", "x" (R - 4) " y356 w" (RW + 8) " h30 Range10-100 TickInterval10 Line5 Page10 NoTicks Background" C_BG, CastPower)
+    SlPower.OnEvent("Change", (*) => (ApplySettings(), UpdatePowerTxt()))
+    UpdatePowerTxt()
 
     T := "appraise"
     Hdr(T, "НАСТРОЙКА", R, 18, RW)
@@ -405,6 +419,275 @@ FlipToggle(c) {
 }
 TgVal(c) => Toggles[c.Hwnd].val
 
+; Края дорожки. Стенка = место, где зона стоит (±2 px), хотя последние 6 кадров макрос давил в её сторону
+; (к левой — отпущено ≥5 из 6, к правой — нажато ≥5 из 6); 4 таких кадра — стенка. Помним на весь запуск:
+; проверка на 400 записанных рыбах (29.11) — так 0 ложных стенок, а «с нуля в каждой рыбе» 36% ложных
+; (в начале подсечки зона стоит на месте). Предохранитель: рыба всегда внутри дорожки — рыба дальше
+; «стенки» значит стенка ложная, забываем её.
+WallLearn(fx, bar, hist) {
+    global WallL, WallR, WallKey, WallCL, WallNL, WallCR, WallNR
+    static zls := [], zrs := []
+    k := BX "_" BW "_" AriaMode
+    if (k != WallKey)
+        WallKey := k, WallL := "", WallR := "", WallCL := 1e9, WallNL := 0, WallCR := -1e9, WallNR := 0, zls := [], zrs := []
+    if (WallL != "" && fx < WallL - 4)
+        WallL := "", WallCL := 1e9, WallNL := 0
+    if (WallR != "" && fx > WallR + 4)
+        WallR := "", WallCR := -1e9, WallNR := 0
+    zl := bar[1], zr := bar[2]
+    zls.Push(zl), zrs.Push(zr)
+    if (zls.Length > 4)
+        zls.RemoveAt(1), zrs.RemoveAt(1)
+    if (zl < WallCL - 2)
+        WallCL := zl, WallNL := 0
+    if (zr > WallCR + 2)
+        WallCR := zr, WallNR := 0
+    n := hist.Length
+    if (n < 6 || zls.Length < 4)
+        return
+    pressed := 0
+    Loop 6
+        pressed += hist[n - A_Index + 1][2]
+    known := WallL != "" && WallR != ""
+    if (zl <= WallCL + 2 && pressed <= 1 && Abs(zl - zls[1]) <= 1 && ++WallNL >= 4 && WallL != WallCL)
+        WallL := WallCL
+    if (zr >= WallCR - 2 && pressed >= 5 && Abs(zr - zrs[1]) <= 1 && ++WallNR >= 4 && WallR != WallCR)
+        WallR := WallCR
+    if (!known && WallL != "" && WallR != "")
+        AddLog("Края дорожки найдены: " Round(WallL) "–" Round(WallR) " (зона больше не бьётся о стенки)")
+}
+
+; Калибровка для тренажёра (F10): у следующих 3 рыб первые 3 с полоской управляет не регулятор, а случайный
+; рисунок нажатий 40–260 мс. Так нажатия не зависят от положения зоны, и по reel_log.csv можно честно
+; измерить задержку игры, разгон и трение зоны (по обычным записям нельзя — регулятор сам реагирует на зону)
+CalibrateNext() {
+    global CalibLeft := 3
+    SoundBeep(1000, 120)
+    AddLog("Калибровка: у следующих 3 рыб первые 3 с — случайные нажатия (рыба может сорваться). "
+        . "Запись — reel_log.csv, строки «# рыба … калибровка»")
+}
+
+; ---------------------------------------------------------------------
+;  Perfect cast: шкала силы заброса (перенос fisch_macro/cast.py из Python 2.5, калибровка 21–23.11).
+;  Шкала — вертикальная, по бокам чёрные столбцы рамки (1–2 px), внутри снизу белая заливка (>160),
+;  пустая часть серая/тёмная. Высота 77–215 px (зависит от камеры). Заливка качается: ~0,6 с до полной.
+;  Функции работают с буфером BGRA (w×h, строки сверху вниз) — так их можно проверить на сохранённых кадрах.
+; ---------------------------------------------------------------------
+CastDark(p) => ((p >> 16) & 0xFF) < 40 && ((p >> 8) & 0xFF) < 40 && (p & 0xFF) < 40
+CastLum(p) => (((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)) / 3
+
+; найти шкалу: -> {xl, xr, y0, y1} (рамка слева/справа, верх/низ внутри буфера) или 0
+CastFind(bits, w, h, minH := 40) {
+    hits := Map()
+    y := 2
+    while (y < h - 2) {
+        base := bits + y * w * 4, x := 0
+        while (x < w - 16) {
+            if CastDark(NumGet(base, x * 4, "uint")) && !CastDark(NumGet(base, (x + 1) * 4, "uint")) {
+                dx := 2
+                while (dx <= 14 && !CastDark(NumGet(base, (x + dx) * 4, "uint")))
+                    dx++
+                if (dx >= 3 && dx <= 14) {
+                    ; внутри — светлое (заливка) или серое (пусто), не цветное и не тёмное
+                    q := NumGet(base, (x + dx // 2) * 4, "uint")
+                    if (CastLum(q) >= 90) {
+                        k := x "_" dx
+                        hits[k] := (hits.Has(k) ? hits[k] : 0) + 1
+                        if (hits[k] >= 3) {
+                            g := CastGeom(bits, w, h, x, x + dx, y, minH)
+                            if g
+                                return g
+                        }
+                    }
+                }
+                x += dx
+                continue
+            }
+            x++
+        }
+        y += 4
+    }
+    return 0
+}
+
+; по найденной паре столбцов рамки — высота шкалы: оба столбца тёмные подряд (дырки до 2 px — буквы поверх)
+CastGeom(bits, w, h, xl, xr, y, minH) {
+    run(x, dir) {
+        yy := y, gap := 0, last := y
+        while (yy >= 0 && yy < h) {
+            if CastDark(NumGet(bits, (yy * w + x) * 4, "uint"))
+                last := yy, gap := 0
+            else if (++gap > 2)
+                break
+            yy += dir
+        }
+        return last
+    }
+    t1 := run(xl, -1), b1 := run(xl, 1), t2 := run(xr, -1), b2 := run(xr, 1)
+    y0 := Max(t1, t2), y1 := Min(b1, b2)
+    if (Abs(t1 - t2) > 4 || Abs(b1 - b2) > 4 || y1 - y0 < minH || xr - xl > Max(9, 0.09 * (y1 - y0)) + 1)
+        return 0
+    return {xl: xl, xr: xr, y0: y0, y1: y1}
+}
+
+; доля заливки 0..1 снизу вверх; тёмные строки до 2 подряд (контуры букв поверх) пропускаем,
+; серая строка = пустая часть → конец заливки (после улова белые буквы фразы персонажа в пустой части
+; иначе «продлевали» бы заливку — Python 2.5, 23.11)
+CastFill(bits, w, g) {
+    n := 0, miss := 0, rows := g.y1 - g.y0 - 1
+    if (rows < 10)
+        return ""
+    yy := g.y1 - 1
+    while (yy > g.y0) {
+        s := 0, c := 0, x := g.xl + 1
+        while (x < g.xr) {
+            s += CastLum(NumGet(bits, (yy * w + x) * 4, "uint")), c++, x++
+        }
+        v := c ? s / c : 0
+        if (v > 160)
+            n += 1 + miss, miss := 0
+        else if (v < 60 && miss < 2)
+            miss++
+        else
+            break
+        yy--
+    }
+    return n / rows
+}
+
+; когда отпускать. st — состояние одного заброса {prev, tRise}; target — доля шкалы (1.0 = Perfect).
+; Perfect (калибровка 23.11): отпустить на первом кадре верха (≥0,995) или когда заливка ≥0,90 перестала
+; расти дольше 24 мс (верх закрыт фразой персонажа после улова); проскочили верх — ждём следующий (>2 с).
+; target < 1: отпустить на подъёме, как только заливка дошла до target (игра видит отпускание на ~80–110 мс
+; позже — заливка за это время растёт ещё на ~15%, поэтому берём на 0,15 раньше)
+CastRelease(st, tMs, ratio, target := 1.0) {
+    if (ratio = "")
+        return false
+    prev := st.prev, st.prev := ratio
+    if (prev = "")
+        return false
+    if (target < 0.99)
+        return ratio > prev && ratio >= Max(0.05, target - 0.15)
+    if (ratio >= prev - 0.03) {
+        if (ratio >= 0.995)
+            return true
+        if (ratio > prev || st.tRise = "")
+            st.tRise := tMs
+        return ratio >= 0.90 && tMs - st.tRise >= 24
+    }
+    return ratio >= 0.90 && tMs > 2000
+}
+
+; Вылет из игры: окно Roblox «Disconnected … (Error Code: …)» с кнопками Leave / Reconnect.
+; Читаем текст в центре экрана (распознавание Windows, нужен английский язык в Windows — см. README).
+; Нашли «Reconnect» рядом со словами про отключение — жмём, ждём загрузку, включаем навигацию «\».
+; Персонаж после перезахода стоит на точке появления: если там нет воды, забросы не пойдут и макрос
+; остановится сам после 6 пустых (возврат на место ловли не автоматизирован).
+CheckDisconnect() {
+    s := A_ScreenHeight / 1080
+    x := A_ScreenWidth // 2 - Round(450 * s), y := A_ScreenHeight // 2 - Round(300 * s)
+    try res := OCR.FromRect(x, y, Round(900 * s), Round(600 * s), "en-US")
+    catch
+        return false
+    if !RegExMatch(res.Text, "i)disconnect|error code|lost connection|kicked")
+        return false
+    ; «reconnect» бывает и в тексте («please reconnect») — кнопка ниже текста: берём самое нижнее совпадение
+    btn := 0
+    for wd in res.Words
+        if (RegExMatch(wd.Text, "i)^reconnect") && (!btn || wd.y > btn.y))
+            btn := wd
+    if btn {
+        wd := btn
+        {
+            AddLog("Вылет из игры: «" SubStr(RegExReplace(res.Text, "\s+", " "), 1, 90) "» — жму Reconnect")
+            ReleaseMouse()
+            res.Click(wd)
+            Sleep 45000                                   ; загрузка сервера и персонажа
+            if !Running
+                return true
+            WinActivate(ROBLOX)
+            Sleep 500
+            Send "{vkDC}"                                 ; после перезахода навигация «\» выключена
+            AddLog("Перезашёл, включил навигацию «\» — продолжаю. Если персонаж не у воды — остановлюсь сам")
+            if Sess
+                Sess.rejoin := (Sess.HasOwnProp("rejoin") ? Sess.rejoin : 0) + 1
+            return true
+        }
+    }
+    AddLog("Похоже на вылет из игры, но кнопку Reconnect не вижу: «" SubStr(RegExReplace(res.Text, "\s+", " "), 1, 90) "»")
+    return false
+}
+
+; учёт забросов для итога: сколько раз отпустили по шкале и на какой заливке (первые 3 — в журнал)
+CastStat(how, r) {
+    static logged := 0
+    if Sess {
+        Sess.casts2 := (Sess.HasOwnProp("casts2") ? Sess.casts2 : 0) + 1
+        if (how = "по шкале")
+            Sess.bar := (Sess.HasOwnProp("bar") ? Sess.bar : 0) + 1
+    }
+    if (logged < 3) {
+        logged++
+        AddLog("Заброс " how (r != "" ? " · заливка " Round(r * 100) "%" : "") " · цель " CastPower "%"
+            . (logged = 3 ? " (дальше — только в итоге)" : ""))
+    }
+}
+
+UpdatePowerTxt() {
+    PowerTxt.Text := "Сила заброса: " CastPower "%" (CastPower >= 100 ? " — Perfect" : "")
+}
+
+; снимок прямоугольника экрана в буфер BGRA (буферы кэшируются по размеру) -> адрес пикселей или 0
+GrabRect(x, y, w, h) {
+    static cache := Map(), scr := 0
+    if !scr
+        scr := DllCall("GetDC", "ptr", 0, "ptr")
+    k := w "x" h
+    if !cache.Has(k) {
+        mdc := DllCall("CreateCompatibleDC", "ptr", scr, "ptr")
+        bi := Buffer(40, 0)
+        NumPut("uint", 40, bi, 0), NumPut("int", w, bi, 4), NumPut("int", -h, bi, 8)
+        NumPut("ushort", 1, bi, 12), NumPut("ushort", 32, bi, 14)
+        hbm := DllCall("CreateDIBSection", "ptr", mdc, "ptr", bi, "uint", 0, "ptr*", &bits := 0, "ptr", 0, "uint", 0, "ptr")
+        DllCall("SelectObject", "ptr", mdc, "ptr", hbm, "ptr")
+        cache[k] := {mdc: mdc, bits: bits}
+    }
+    c := cache[k]
+    if !DllCall("BitBlt", "ptr", c.mdc, "int", 0, "int", 0, "int", w, "int", h, "ptr", scr, "int", x, "int", y, "uint", 0xCC0020)
+        return 0
+    return c.bits
+}
+
+; найти шкалу заброса на экране (та же область, что у CastBarSeen) -> геометрия в экранных координатах или 0
+CastLocate() {
+    s := A_ScreenHeight / 1080
+    x0 := A_ScreenWidth // 2 - Round(300 * s), y0 := Round(A_ScreenHeight * 0.25)
+    w := Round(600 * s), h := Round(A_ScreenHeight * 0.55)
+    bits := GrabRect(x0, y0, w, h)
+    if !bits
+        return 0
+    g := CastFind(bits, w, h, Round(40 * s))
+    return g ? {xl: x0 + g.xl, xr: x0 + g.xr, y0: y0 + g.y0, y1: y0 + g.y1} : 0
+}
+
+; доля заливки шкалы сейчас (снимок только самой шкалы — пара миллисекунд)
+CastRead(g) {
+    w := g.xr - g.xl + 1, h := g.y1 - g.y0 + 1
+    bits := GrabRect(g.xl, g.y0, w, h)
+    return bits ? CastFill(bits, w, {xl: 0, xr: w - 1, y0: 0, y1: h - 1}) : ""
+}
+
+; включить/выключить режим нот из кода (тумблер в окне тоже переключается, высота захвата меняется)
+SetAriaMode(on) {
+    global AriaMode
+    if (TgVal(TgAria) != (on ? 1 : 0))
+        FlipToggle(TgAria)
+    if (AriaMode != (on ? 1 : 0))
+        AriaMode := on ? 1 : 0, CapFree()
+    UpdateAriaHint()
+    IniWrite(AriaMode, INI, "Rod", "Aria")
+}
+
 ; подсветка кнопки под мышью
 HoverTick() {
     static cur := 0
@@ -453,6 +736,7 @@ ShowTab(tab) {
 F6:: ToggleRun()
 F8:: Quit()
 F3:: (CurTab = "fish") ? ToggleTest() : ATest()
+F10:: CalibrateNext()
 #HotIf CurTab = "appraise"
 F1:: APickClick()
 #HotIf
@@ -472,6 +756,7 @@ ToggleRun() {
         BtnStart.Text := "▶   Старт   F6"
         SetState("Пауза", C_WARN)
         AddLog("Пауза")
+        SessionSummary()
         UpdateStats()
         SaveSettings()
         ShowWindow()                                 ; окно было спрятано на время работы
@@ -490,6 +775,7 @@ ToggleRun() {
     ApplySettings()
     RunMode := CurTab
     Running := true, RunStart := A_TickCount, ErrCount := 0
+    SessionStart()
     BtnStart.Text := "❚❚   Пауза   F6"
     SetState(RunMode = "fish" ? "Рыбачу…" : "Оцениваю…", C_ACC)
     AddLog(RunMode = "fish" ? "Старт: рыбалка" : "Старт: оценка, ищу " JoinArr(Targets, ", "))
@@ -535,6 +821,7 @@ StopRun(msg, color) {
     BtnStart.Text := "▶   Старт   F6"
     SetState(msg, color)
     AddLog(msg)
+    SessionSummary()
     UpdateStats()
     ShowWindow()
 }
@@ -544,6 +831,10 @@ StopRun(msg, color) {
 ; ============================================================================
 FishLoop() {
     global Casts, Reels, Fails, ErrCount
+    ; живая проверка 29.11: режим нот Aria остался включён, а в руках была Chasm Stalker — ~100 забросов
+    ; подряд «дорожку видел — не узнал рыбу/зону», почти час впустую. Теперь режим переключается сам
+    ; (см. ниже), а 6 забросов подряд без мини-игры — стоп с сигналом
+    failRow := 0, navToggled := false
     while Running {
         if !WaitRoblox()
             break
@@ -553,7 +844,7 @@ FishLoop() {
             global LastFxMiss := 99
             ResetNotes()
             r := Reel()
-            Reels++
+            Reels++, SessReel(r)
             AddLog("Рыба #" Reels ": " Round(r.ms / 1000, 1) " с · на рыбе " r.onPct "%"
                 . (AriaMode ? " · ноты " NoteGot " из " (NoteGot + NoteMiss) : ""))
             UpdateStats()
@@ -573,13 +864,27 @@ FishLoop() {
             MouseMove(A_ScreenWidth // 2, A_ScreenHeight // 3, 0)
             Sleep 50
             Click "Down"
-            tc := A_TickCount, seen := false
-            while (A_TickCount - tc < CastHoldMs) {
-                if (!seen && A_TickCount - tc >= 300)
-                    seen := CastBarSeen()
-                Sleep 10
+            ; шкалу ищем с 250 мс (появляется ~350 мс); нашли — читаем заливку каждый кадр и отпускаем
+            ; по правилу Perfect (или на CastPower %), не нашли к CastHoldMs — отпускаем по времени, как раньше
+            tc := A_TickCount, seen := false, cg := 0, st := {prev: "", tRise: ""}, how := "по времени", lastR := ""
+            while (A_TickCount - tc < 2600) {
+                el := A_TickCount - tc
+                if (!cg && el >= 250 && el < CastHoldMs)
+                    cg := CastLocate(), seen := seen || cg != 0
+                if cg {
+                    lastR := CastRead(cg)
+                    if CastRelease(st, el, lastR, CastPower / 100) {
+                        how := "по шкале"
+                        break
+                    }
+                } else if (el >= CastHoldMs)
+                    break
+                Sleep 1
             }
             Click "Up"
+            if !seen
+                seen := CastBarSeen()                  ; шкала другого вида — хотя бы проверим, что заброс был
+            CastStat(how, lastR)
             if seen {
                 castOk := true
                 break
@@ -614,16 +919,51 @@ FishLoop() {
             AddLog("Заброс #" Casts ": мини-игра не началась — перезаброс"
                 . (AriaMode ? (trackFrames ? " (дорожку видел " trackFrames " раз — не узнал рыбу/зону)"
                     : " (дорожки не было — Shake не нажался? проверь навигацию «\»)") : ""))
+            failRow++
+            ; вылет из игры (окно Disconnected/Reconnect) — перезаходим и начинаем счёт заново
+            if CheckDisconnect() {
+                failRow := 0, navToggled := false
+                continue
+            }
+            ; навигация «\» слетела (после перезахода, alt-tab) — Enter не жмёт Shake. Дорожки не было —
+            ; жмём «\» сами; не помогло — на следующем пустом забросе возвращаем как было
+            if (navToggled) {
+                AddLog("«\» не помог — нажимаю «\» ещё раз (возвращаю как было)")
+                Send("{vkDC}"), navToggled := false
+            } else if (!trackFrames && failRow != 2 && failRow != 4 && failRow < 6) {
+                AddLog("Дорожки не было — похоже, слетела навигация «\». Нажимаю «\»")
+                Send("{vkDC}"), navToggled := true
+            }
+            ; режим удочки выбирается сам: 2 пустых заброса подряд — пробуем другой режим (обычная ↔ Aria),
+            ; ещё 2 — возвращаем прежний (дело не в режиме: Shake, навигация «\», место), 6 — стоп
+            if (failRow = 2 || failRow = 4) {
+                AddLog(failRow = 2
+                    ? (AriaMode ? "Режим нот Pinion's Aria, но мини-игру не узнаю 2 заброса — пробую обычный режим"
+                        : "Мини-игру не узнаю 2 заброса — пробую режим нот Pinion's Aria")
+                    : "Другой режим тоже не помог — возвращаю " (AriaMode ? "обычный" : "режим нот Aria"))
+                SetAriaMode(!AriaMode)
+            } else if (failRow >= 6) {
+                SoundBeep(900, 300), SoundBeep(700, 300)
+                StopRun("Стоп: " failRow " забросов подряд без мини-игры. Проверь удочку, навигацию «\» "
+                    . "и режим нот Aria", C_BAD)
+                break
+            }
             Click
             Sleep 1500
             continue
         }
+        if (failRow >= 2)
+            AddLog("Мини-игра узнана в режиме " (AriaMode ? "нот Pinion's Aria" : "обычной удочки") " — оставляю его")
+        if navToggled
+            AddLog("После «\» мини-игра пошла — навигация снова включена")
+        navToggled := false
+        failRow := 0
         ; 3. подсечка
         SetState("Заброс #" Casts " — подсекаю", C_ACC)
         global LastFxMiss := 99                    ; новая рыба — не держаться за прошлую
         ResetNotes()
         r := Reel()
-        Reels++, ErrCount := 0
+        Reels++, ErrCount := 0, SessReel(r)
         AddLog("Рыба #" Reels ": " Round(r.ms / 1000, 1) " с · на рыбе " r.onPct "% · по центру " r.centerPct "%"
             . (AriaMode ? " · ноты " NoteGot " из " (NoteGot + NoteMiss)
                 . (r.resTimes ? " · Resonance " Round(r.resMs / 1000, 1) " с" : "") : ""))
@@ -643,17 +983,20 @@ FishLoop() {
 ;  и управляет этим будущим положением. Каждый кадр игры — одно решение (частые клики).
 ; ---------------------------------------------------------------------
 Reel() {
-    global HoldBias
+    global HoldBias, CalibLeft
     ; у Pinion's Aria зона разгоняется вдвое быстрее — те же нажатия дают вдвое больше, усиление меньше
     accel := AriaMode ? BarAccel * 2 : BarAccel, f := BarAccel / accel
     Kp := Stiffness * 0.5 * f, Kd := Smooth * 0.4 * Sqrt(f), Ki := 0.0001
     hist := []
     t0 := QpcMs(), lastSeen := t0, lastT := 0, lastC := "", lastF := "", dbg := ""   ; dbg — покадровый журнал (reel_log.csv)
+    calib := CalibLeft > 0, calibP := 0, calibSwitch := 0, calibStart := ""
+    if calib
+        CalibLeft--
     bv := 0, fv := 0, lastDraw := 0, acc := 0
     frames := 0, onFish := 0, centered := 0, sumAbsE := 0, crossings := 0, lastSign := 0, lastHalf := 40
     ; Pinion's Aria: стартовая ширина зоны этой рыбы и Resonance (зона сжалась — рыба сама идёт за зоной)
     firstBar := 0, wStart := [], baseW := 0, reson := false, resCnt := 0, resSince := 0, resMs := 0, resTimes := 0, loopPrev := t0, jd := ""
-    streak := 0, wLast := [], maxW := 0, minW := 0
+    streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false
     while Running {
         now := QpcMs()
         sn := Sense(), fx := sn.fx, bar := sn.bar
@@ -666,9 +1009,11 @@ Reel() {
         }
         ; конец подсечки — когда пропала РЫБА ИЛИ ПОЛОСКА: живая проверка 23.11 — тёмные швы досок моста
         ; похожи на линию рыбы, после улова «рыба» не пропадала и макрос вечно стоял в подсечке
+        ; полоску ещё ни разу не видели, а рыба есть — цвет зоны новой удочки подбирается (до ~3 с):
+        ; не бросать подсечку раньше времени (живая проверка 29.11, Chasm Stalker: первая рыба срывалась за 2 с)
         if bar
-            lastSeen := now
-        else if (now - lastSeen > ReelEndMs)
+            lastSeen := now, everBar := true
+        else if (now - lastSeen > (everBar ? ReelEndMs : Max(ReelEndMs, 6000)))
             break
         predicted := false
         if !bar {
@@ -691,7 +1036,12 @@ Reel() {
                 fv := 0.55 * fv + 0.45 * (fx - lastF) / dt
             }
             lastT := now, lastC := c, lastF := fx, lastHalf := half
+            WallLearn(fx, bar, hist)
         }
+        ; края дорожки (центр зоны не может выйти за lo..hi). Зона у стенки и «едет» в неё — на деле стоит
+        lo := WallL != "" ? WallL + half : -1e9, hi := WallR != "" ? WallR - half : 1e9
+        if ((bv < 0 && c <= lo + 2) || (bv > 0 && c >= hi - 2))
+            bv := 0
         ; прогноз положения полоски через GameLagMs от уже отправленных кликов
         vv := bv * 1000, px := c, tt := 0, k := 1
         pend := []
@@ -703,6 +1053,11 @@ Reel() {
             aa := (k <= pend.Length ? pend[k] : lastP) ? accel : -accel
             d := Min(FrameMs, GameLagMs - tt) / 1000
             px += vv * d + 0.5 * aa * d * d, vv += aa * d
+            ; удар о стенку: зона отскакивает с ~половиной скорости (записи 29.11: 381 удар, медиана 0.49)
+            if (px < lo && vv < 0)
+                px := lo + (lo - px) * WALL_REST, vv := -vv * WALL_REST
+            else if (px > hi && vv > 0)
+                px := hi - (px - hi) * WALL_REST, vv := -vv * WALL_REST
             tt += FrameMs, k++
         }
         ; у края дорожки рыба чаще рвёт к центру — держим там небольшой запас
@@ -778,6 +1133,13 @@ Reel() {
                     tgt := nt, tv := 0
             }
         }
+        ; рыба у самого края: зону дальше стенки не загнать — цель у стенки с запасом 3 px, без скорости.
+        ; Раньше регулятор давил в стенку, зона билась и отскакивала (≈20% времени у стенки, 2/3 ударов с отскоком)
+        if (hi - lo > 8) {
+            t2 := Max(lo + 3, Min(hi - 3, tgt))
+            if (t2 != tgt)
+                tgt := t2, tv := 0
+        }
         e := (tgt - px) / hn
         ed := (tv * 1000 - vv) / hn
         ; статистика
@@ -798,6 +1160,15 @@ Reel() {
         press := acc >= 0.5
         if press
             acc -= 1
+        if (calib && !predicted) {                 ; калибровка (F10): первые 3 с — случайный рисунок нажатий
+            if (calibStart = "")
+                calibStart := now
+            if (now - calibStart < 3000) {
+                if (now >= calibSwitch)
+                    calibP := !calibP, calibSwitch := now + Random(40, 260)
+                press := calibP, acc := 0
+            }
+        }
         SetHold(press)
         nn := AriaMode ? NextNote(now) : 0
         dbg .= Round(now - t0) "," Round(fx) "," Round(bar[1]) "," Round(bar[2]) "," predicted "," (nn ? Round(nn.x) "," Round(nn.t - now) : ",")
@@ -814,7 +1185,7 @@ Reel() {
     }
     ReleaseMouse()
     UpdatePreview("", 0)
-    try FileAppend("# рыба " FormatTime(, "HH:mm:ss") "`nt_ms,fish,zone_l,zone_r,predicted,note_x,note_eta,target,pred_center,press,resonance,zone_start_w,note_judged`n" dbg
+    try FileAppend("# рыба " FormatTime(, "HH:mm:ss") (calib ? " калибровка" : "") "`nt_ms,fish,zone_l,zone_r,predicted,note_x,note_eta,target,pred_center,press,resonance,zone_start_w,note_judged`n" dbg
         , A_ScriptDir "\reel_log.csv", "UTF-8")
     secs := Max((QpcMs() - t0) / 1000, 0.1)
     return {ms: QpcMs() - t0, frames: frames
@@ -1144,8 +1515,20 @@ Sense() {
         bar := FindBar(mid, BarColor)
     ref := (LastFx != "" && LastFxMiss < 18) ? LastFx : bar ? (bar[1] + bar[2]) / 2 : Cap.w / 2
     fx := FindFish(mid, FISH_STD, ref)
+    ; Chasm Stalker: рыба 127–128,53–54,53–54 — подобранный цвет может быть 0x803535, не ровно FISH_CHASM
+    chasmCol := Near(FishColor, FISH_CHASM, 6)
+    global ChasmFish := false
     if (fx = "" && FishColor != FISH_STD)
-        fx := FindFish(mid, FishColor, ref)
+        fx := FindFish(mid, FishColor, ref), ChasmFish := chasmCol && fx != ""
+    if (fx = "" && !chasmCol)
+        fx := FindFish(mid, FISH_CHASM, ref), ChasmFish := fx != ""
+    ; Chasm Stalker: зона красная с переливом (0x913B3B…0xB44B4B), а над украшением в центре шкалы —
+    ; розоватая (0xA3555A); по одному цвету она рвётся на куски (живая запись 29.11) → правило «яркий красный»
+    if ChasmFish {
+        rb := FindBarRed(mid)
+        if (rb && (!bar || rb[2] - rb[1] > bar[2] - bar[1]))
+            bar := rb
+    }
     if (fx = "")
         LastFxMiss++
     else
@@ -1177,6 +1560,29 @@ FindBar(row, col) {
     if (bestL < 0 || bestR - bestL < 12 || (bestL <= 2 && bestR >= w - 3))
         return 0
     return [bestL, bestR, bestN / (bestR - bestL + 1)]     ; третье — доля закрашенного (буквы ~0,5, зона ~1)
+}
+
+; зона Chasm Stalker: R ≥ 136 и R заметно больше G и B (тёмная дорожка, фон и рыба 128,53,53 не подходят);
+; провалы до 80 px — рыба и кружок-украшение в центре шкалы
+FindBarRed(row) {
+    w := Cap.w, curL := -1, lastB := -1000, bestL := -1, bestR := -1, cnt := 0, bestN := 0
+    loop w {
+        x := A_Index - 1
+        p := Px(x, row), r := (p >> 16) & 0xFF, g := (p >> 8) & 0xFF, b := p & 0xFF
+        if (r >= 136 && r - g >= 45 && r - b >= 35) {
+            if (x - lastB > 80) {                   ; над кружком в центре шкалы зона серо-розовая ~65 px
+                if (curL >= 0 && lastB - curL > bestR - bestL)
+                    bestL := curL, bestR := lastB, bestN := cnt
+                curL := x, cnt := 0
+            }
+            lastB := x, cnt++
+        }
+    }
+    if (curL >= 0 && lastB - curL > bestR - bestL)
+        bestL := curL, bestR := lastB, bestN := cnt
+    if (bestL < 0 || bestR - bestL < 12 || (bestL <= 2 && bestR >= w - 3))
+        return 0
+    return [bestL, bestR, bestN / (bestR - bestL + 1)]
 }
 
 ; рыба: узкий отрезок цвета рыбы, подтверждённый строками выше и ниже; ближайший к ref
@@ -1386,7 +1792,8 @@ BarAround(mid, fx) {
     if (r - l < 30 || (l <= 2 && r >= w - 3) || r - l > w * 0.95)
         return ""
     outL := l > 3 ? Lum(Px(l - 3, mid)) : 9999, outR := r < w - 4 ? Lum(Px(r + 3, mid)) : 9999
-    if (Lum(pl) < 360 || Lum(pl) - Min(outL, outR) < 60)   ; полоска светлая и заметно светлее дорожки
+    ; полоска светлая и заметно светлее дорожки (у Chasm Stalker зона тёмно-красная, яркость ~190–330)
+    if (Lum(pl) < (ChasmFish || Near(FishColor, FISH_CHASM, 6) ? 170 : 360) || Lum(pl) - Min(outL, outR) < 60)
         return ""
     return pl
 }
@@ -2010,7 +2417,7 @@ SelfTest() {
 ;                                  ОБЩЕЕ
 ; ============================================================================
 ApplySettings() {
-    global CastHoldMs, Stiffness, Smooth, ShakeTimeoutMs, AfterCatchMs, EquipKey, GameLagMs, AutoTuneOn
+    global CastHoldMs, Stiffness, Smooth, ShakeTimeoutMs, AfterCatchMs, EquipKey, GameLagMs, AutoTuneOn, CastPower
     global Targets, DelayAfterClick, DelayBetween, MaxAttempts, UseKey1, OnTop, GameHints, HideOnStart, AutoUpdate
     CastHoldMs := Clamp(EdCast.Value, 100, 5000, CastHoldMs)
     Stiffness := Clamp(EdKp.Value, 1, 10, Stiffness)
@@ -2020,6 +2427,7 @@ ApplySettings() {
     GameLagMs := Clamp(EdLag.Value, 0, 300, GameLagMs)
     EquipKey := Trim(EdEquip.Value)
     AutoTuneOn := TgVal(TgAuto)
+    CastPower := Clamp(SlPower.Value, 10, 100, CastPower)
     global AriaMode
     if (AriaMode != TgVal(TgAria))
         AriaMode := TgVal(TgAria), CapFree()     ; другая высота захвата
@@ -2068,6 +2476,32 @@ SetState(msg, color) {
         ToolTip(APP_NAME ": " msg "`n(F6 — пауза)", 10, 10)
     else
         ToolTip()
+}
+
+; итог одного запуска (F6 … пауза/стоп) в журнал — чтобы сравнивать версии по цифрам, а не на глаз
+SessionStart() {
+    global Sess := {t: A_TickCount, casts: Casts, reels: Reels, fails: Fails, on: 0, low: 0, mode: CurTab}
+}
+SessReel(r) {
+    if Sess
+        Sess.on += r.onPct, Sess.low += r.onPct < 50
+}
+SessionSummary() {
+    global Sess
+    if (!Sess || Sess.mode != "fish")
+        return
+    ; имена в AHK без учёта регистра: локальные nC/nR, а не casts/reels (иначе перекрыли бы Casts/Reels)
+    s := (A_TickCount - Sess.t) // 1000, nC := Casts - Sess.casts, nR := Reels - Sess.reels
+    if (nC + nR = 0)
+        return
+    t := s >= 3600 ? (s // 3600) " ч " Format("{:02}", Mod(s // 60, 60)) " мин" : (s // 60) " мин " Mod(s, 60) " с"
+    AddLog("Итог запуска (" APP_NAME " " APP_VER "): " t " · забросов " nC " · рыб " nR
+        . (s >= 60 ? " (" Round(nR * 3600 / s) " в час)" : "") " · пустых " (Fails - Sess.fails)
+        . (nR ? " · на рыбе в среднем " Round(Sess.on / nR) "% · рыб с «на рыбе» < 50%: " Sess.low
+            . (Sess.low ? " (похоже, сорвались)" : "") : "")
+        . (Sess.HasOwnProp("casts2") ? " · заброс по шкале " (Sess.HasOwnProp("bar") ? Sess.bar : 0) " из " Sess.casts2 : "")
+        . (Sess.HasOwnProp("rejoin") ? " · перезаходов после вылета " Sess.rejoin : ""))
+    Sess := 0
 }
 
 UpdateStats() {
@@ -2143,6 +2577,7 @@ SaveSettings() {
     IniWrite(BarVar, INI, "Colors", "BarVariation")
     IniWrite(EquipKey, INI, "Cast", "EquipKey")
     IniWrite(CastHoldMs, INI, "Cast", "CastHoldMs")
+    IniWrite(CastPower, INI, "Cast", "PowerPct")
     IniWrite(ShakeIntervalMs, INI, "Shake", "EnterIntervalMs")
     IniWrite(ShakeTimeoutMs, INI, "Shake", "ShakeTimeoutMs")
     IniWrite(Stiffness, INI, "Reel", "Stiffness")

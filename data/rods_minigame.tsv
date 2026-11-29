@@ -1,0 +1,292 @@
+Name	Kind	Control	ZoneColor	FishColor	TrackColor	SpecialObjects	Keys	Notes	Source	Confidence
+Abaia's Spite	normal	0.35							wiki	medium
+Abyssal Specter Rod	normal	0.3							wiki	medium
+Acidgrinder	charge	-0.02				шкала заряда	удержание ввода	удержание линейно увеличивает Progress Speed до +35%; отпускание уменьшает. В ReelProfiles отсутствует	wiki	medium
+Adventurer's Rod	normal	0							wiki	medium
+Anchor n' Chain	normal	0.5							wiki	medium
+Ancient Idol Rod	normal	0.3				шкала окаменения над полосой		состояния Curse (Control x0.5, прогресс реверсируется) и Golden Blessing (Control x0.65)	wiki	medium
+Antler Rod	normal	0.02							wiki	medium
+Apollo's Sunshot	charge	0.1	0x422A20,0x40281E	0x3B261E		шкала заряда над полосой	удержание ввода (ЛКМ) заряжает	на 100% — нажатие, пока зона над рыбой: +9% и 40% поджечь рыбу (замедление 50% на 3 с). Днём заряд x1.5 и копится сам, ночью x0.5. Удержание одновременно двигает полосу вправо — конфликт целей; стрелка(Solar)=0xE88842,0xE8D35D; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	medium
+Arctic Rod	normal	0.06							wiki	medium
+Artisan Rod	normal	0.15							wiki	medium
+Astraeus Serenade	drops	0.3	0xD5C25B,0x9C58FB	0x948064		звездопад: 10 звёзд за 2.25 с (каждые 2.25-10 с)	ЛКМ (обычное)	каждая звезда +3% (нужно ли ловить зоной — на вики не сказано). Экран темнеет. Зона-градиент: левый край жёлтый (0xD5C25B/0xD8C55B), правый фиолетовый (0x9C58FB/0x9E59FF) — Solar и DeepFish совпадают; DeepFish зона=0xD8C55B,0x9E59FF; DeepFish рыба=0x98816E; вики: custom UI	Solar cfg, DeepFish v1.2.0, wiki	high
+Astral Rod	normal	0.05							wiki	medium
+Astralhook Rod	drops	0.2				падающие звёзды каждые 2-4 с		звёзды дают +15% прогресса; вики не говорит, что их надо ловить — возможно, пассив	wiki, ReelProfiles(lead)	low
+Auric Rod	normal	0.05							wiki	medium
+Aurora Rod	normal	0.06							wiki	medium
+Avalanche Rod	normal	0.15							wiki	medium
+Axe of Rhoads	normal	0.25						вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Azure Of Lagoon	normal	-0.01							wiki	medium
+Bat Whisperer Rod	normal	0.15							wiki	medium
+Beach Ball Rod	other(ball)	0.05				мяч прыгает по полосе		подача +30%, каждый отскок +5% Progress Speed. Нужно ли держать мяч — неясно; вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki, ReelProfiles(lead)	low
+Bellona's Waraxe	other(two-bars)	0.2				две мини-игры одновременно: левая и правая полосы	ЛКМ — левая полоса, ПКМ — правая	каждый заброс цепляет 2 рыбы; мини-игра идёт, пока обе не пойманы. Solar: области полос x≈0.08–0.48 и x≈0.51–0.91 ширины экрана	wiki, Solar code, DeepFish v1.2.0	high
+Birthday Candle Rod	normal	0							wiki	medium
+Black Fairy	other(timing-key)	0.18	0x2C3230,0x4A5A51	0x525252		нож/игла над полосой, звезда в центре (Soul Judgement)	Special Action (Shift по умолч.) или ПКМ; DeepFish жмёт Space	каждые 5-8 с: нажать, когда игла дошла до центра-звезды → +55% прогресса и стан рыбы 4 с; мимо центра +10%. Полоса ведётся как обычно; вики: custom UI; Control на вики 0.08 (rods.tsv: 0.18)	Solar cfg, wiki, DeepFish v1.2.0	high
+Blade Of Glorp	normal	0.05	0x9BD878,0xDEFF70	0x546A3C		лазер с 2 предупреждающими пульсами		удар лазера: -66% Control на 0.3 с (зона резко сужается); Solar использует predictive-регулятор; стрелка(Solar)=0x81A161; вики: custom UI	Solar cfg, wiki	high
+Blazebringer Rod	normal	0.15							wiki	medium
+Bloomspire	normal	0							wiki	medium
+Bloomspire: Blooming Splendor	normal	0.2							wiki	medium
+Bloomspire: Slumbering Elegance	normal	0.1							wiki	medium
+Bloomspire: Twisted Toxins	normal	-0.04							wiki	medium
+Boglin Branch	normal	0.05				ловушка падает на дорожку на 4 с		рыба не может пройти через ловушку; вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Bone Blade	normal	-0.2							wiki	medium
+Boreal Rod	normal	0.05							wiki	medium
+Breeze Caster	normal	0.35						+80% скорости полосы, мини-игра постоянно трясётся, рыба дрейфует к полосе	wiki	medium
+Brick Built Rod	normal	0.1							wiki	medium
+Brick Rod	normal	0.35							wiki	medium
+Brine-Infused Rod	normal	0							wiki	medium
+Brother's Rod	normal	0.1							wiki	medium
+Buddy Bond Rod	normal	0							wiki	medium
+Bunnybloom Caster	normal	-0.1							wiki	medium
+Candy Cane Rod	normal	0.01							wiki	medium
+Carbon Rod	normal	0.05							wiki	medium
+Carrot Rod	normal	0.15							wiki	medium
+Castbound	normal	0.14	0xEBFF6E,0x4894F2	0x511098		фиолетовый «меч»-маркер вместо рыбы; фиолетовая дорожка		зона сжимается и растёт; игра иногда замораживает мини-игру ~1 с. При потере Perfect Catch Control = -0.15. Рыба: DeepFish 0x5522A3, Solar 0x511098; стрелка(Solar)=0x4BB090; DeepFish рыба=0x5522A3; вики: custom UI	Solar cfg, DeepFish v1.2.0, wiki	high
+Celestial Rod	normal	0.21							wiki	medium
+Cerebra	normal	0.2	0xFF5FC2	0xEA0092					Solar cfg	high
+Cerulean Fang Rod	normal	0.25							wiki	medium
+Challenger's Rod	normal	0.2							wiki	medium
+Champions Rod	normal	0.25							wiki	medium
+Chasm-Stalker	other(whirlpool)	0.3	0x8C3A3A,0xB64C4C,0xB24A4A,0xB24B4B	0x7F3535		водоворот на дорожке (50% каждые 4 с, на 2 с)	ЛКМ (обычное)	рыбу тянет к водовороту; пока зона на водовороте, Control падает до -0.1 (зона сужается), после ухода водоворота возвращается 25%.; стрелка(Solar)=0x692B2B; вики: custom UI	Solar cfg, wiki	high
+Cheeto Rod	normal	-0.1						вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Christmas Tree Rod	normal	0.1							wiki	medium
+Chrysalis	normal	0.1	0xEBADF6	0x000000					Solar cfg	high
+Cinder Block Rod	normal	0.7							wiki	medium
+Cinderstring	normal	0.05							wiki	medium
+Clickbait Caster	normal	0.25							wiki	medium
+Clover Rod	normal	-0.14							wiki	medium
+Coral Rod	normal	0.02							wiki	medium
+Cornucopia Rod	normal	0.05							wiki	medium
+Creamsicle Rod	normal	0.05				рыба «замерзает» через 8 с		-35% трения полосы (полоса скользит дальше — нужна поправка регулятора); вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki, ReelProfiles(lead)	medium
+Crew Rod	normal	-0.1							wiki	medium
+Crimsonwrath	normal	-0.1							wiki	medium
+Crowbar	normal	0.15	0x2D0100	0x888888				вики: custom UI	Solar cfg, wiki	high
+Cryolash	normal	-0.05							wiki	medium
+Crystalized Rod	normal	0.15							wiki	medium
+Cupid's Bow	charge	-0.02				шкала заряда над полосой	удержание ЛКМ, отпустить на >80%	заряд растёт со случайной скоростью, на 100% начинает падать; отпускание сбрасывает. Отпустить при >80% и рыбе в зоне = +7%	wiki, ReelProfiles(lead)	medium
+Cupid's Embrace	normal	0.1							wiki	medium
+Cusk Purger	normal	-0.05							wiki	medium
+D.R.E.D.	dual	0.22				вторая рыба (из другого измерения)	ЛКМ (обычное)	держать ОБЕ рыбы в зоне: x1.2 прогресса; одна — x0.6. Каждые 4 с с двумя рыбами: +10%, рыбы залипают на 1 с; 3 заряда → OVERDRIVE (залипание 3.33 с); вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki, ReelProfiles(lead)	medium
+Darkheart	other(dark-flash)	-0.1	0x030303	0x111111		кадры мини-игры периодически почти чёрные	ЛКМ (обычное)	DeepFish: при «тёмном кадре» (средняя яркость <40) держит последнее состояние до 45 кадров. Зона почти чёрная (Solar 0x030303), рыба 0x111111, стрелка светлая 0xE8EAED; стрелка(Solar)=0xE8EAED; вики: custom UI	Solar cfg, wiki, Solar code, DeepFish v1.2.0	high
+Dave Rod	normal	0.7							wiki	medium
+Daybreaker Rod	normal	-0.05							wiki	medium
+Dead Man's Rod	normal	0.1							wiki	medium
+Decayed Rod	normal	-0.05							wiki	medium
+Demon-Slayer	normal	0							wiki	medium
+Depthseeker Rod	normal	0.17							wiki	medium
+Destiny Rod	normal	0.2							wiki	medium
+Doomsekkar Rod	normal	0.1	0x9064C0,0xA97ADC,0x8F57CC,0x9057CD,0x683A9A,0x7546A8	0x0C080F,0x110C16		тыквы-бомбы на дорожке (до 6)		бомбы ставятся на дорожку вдали от рыбы, взрываются, когда рыба в них входит — лишние объекты на дорожке; стрелка(Solar)=0x7D55A8,0x5F3B87,0x7751A1; вики: custom UI	Solar cfg, wiki	high
+Dreambreaker	other(inverted)	0.23				края экрана темнеют	ЛКМ (инверсия)	после 40% прогресса управление инвертируется: полоса сама едет вправо, нажатие двигает влево. DeepFish переключается сам ~1.5 с после начала движения	wiki, DeepFish v1.2.0	high
+Dusekkar Rod	normal	0.05							wiki	medium
+Duskwire	normal	-0.2	0x2F2F2F,0x050506	0xFFFFFF				Control ≤ -0.15 (зона ≤ 15%). Инверсия цветов: зона тёмная (0x2F2F2F/0x050506), рыба белая; вики: custom UI; Control cap -0.15	Solar cfg, wiki, ReelProfiles(lead)	high
+Dutchman's Rod	normal	0.1	0x3E8A67,0x3C8463,0x2D5C44,0x31654B,0x2F5944,0x315744	0xAFD6C0,0x719781,0x577E66,0x436754			Special Action — выстрел рыбой (Spectral Barrage)	необязательно; не пускает рыбу к краям до 10%; стрелка(Solar)=0x2B4B3B,0x3C7A5A,0x1F392C; вики: custom UI	Solar cfg, wiki	high
+Eardrum	normal	0.3							wiki	medium
+Egg Rod	normal	0.15							wiki	medium
+Eidolon Rod	normal	0.25							wiki	medium
+Elder Mossripper	normal	0.2							wiki	medium
+Eldritch Rod	normal	0.05	0x6E1A85,0x831798	0xB635BD				вики: custom UI	Solar cfg, wiki	high
+Electric Guitar	normal	0.14							wiki	medium
+Ethereal Prism Rod	normal	0.25							wiki	medium
+Event Horizon Rod	normal	0.05							wiki	medium
+Evil Pitchfork	normal	-0.1	0xF1F1F1,0xFFFFFF	0x671515				стрелка(Solar)=0x848587; вики: custom UI	Solar cfg, wiki	high
+Experimental Rod	normal	0.123						вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Fabulous Rod	normal	0	0xF6E8F7,0xF7E8F6	0xE8C1D1				стрелка(Solar)=0xA695A4; вики: custom UI	Solar cfg, wiki	high
+Fallen Rod	normal	0.12							wiki	medium
+Fallen Snowblade	normal	0.39							wiki	medium
+Fang of the Eclipse	normal	0.15							wiki	medium
+Fangsplitter	normal	0.22						каждая летучая мышь (до 15, +1 за perfect catch) сужает зону на 0.02 Control (до -0.3); вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Fast Rod	normal	0.05							wiki	medium
+Firefly Rod	normal	-0.01							wiki	medium
+Firework Rod	normal	0.15							wiki	medium
+Fischer's Rod	normal	0.05							wiki	medium
+Fischmas Rod	normal	0.05							wiki	medium
+Fish Photographer	normal	0.3							wiki	medium
+Fixer's Rod	normal	0.3							wiki	medium
+Flimsy Rod	normal	0							wiki	medium
+Floatie Rod	other(moving-bar)	0.05				полоса поднимается вверх по экрану	ЛКМ (обычное)	пока рыба в зоне, вся полоса плавно поднимается (растёт прогресс); рыба вне зоны — опускается. Нужен поиск дорожки по Y, а не фиксированная строка; вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki, ReelProfiles(lead)	medium
+Fortune Rod	normal	0.05							wiki	medium
+Free Spirit Rod	normal	0.15							wiki	medium
+Friendly Rod	normal	0.05							wiki	medium
+Frog Rod	normal	0.15							wiki	medium
+Frost Warden Rod	normal	0.05							wiki	medium
+Frostbane Rod	normal	0.05						вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Frostfire Rod	normal	0.08							wiki	medium
+Fruitline	drops	0				фрукты падают каждые 0.45 с		сбор фрукта +1.2% (исчезают через 5 с). В ReelProfiles нет	wiki	medium
+Fungal Rod	normal	0							wiki	medium
+Gardenkeeper Rod	normal	0.25							wiki	medium
+Gingerbread Rod	normal	0.1							wiki	medium
+Great Dreamer Rod	normal	0.17							wiki	medium
+Great Rod of Oscar	normal	0.1							wiki	medium
+Hades' Soul-Scythe	normal	0.1							wiki	medium
+Halibut Harpoon	other(targets)	0.1	0x5D52A8	0x0D0B0B		восклицательные знаки — точки посадки гарпунов (15-35 шт.)	ЛКМ (обычное); Q — режим гарпун-пушки (вне мини-игры)	гарпун засчитывается, если и рыба, и точка «!» внутри зоны: +1% каждый. Волна при подсечке и каждые 5 с. Control ≤ 0.15. Solar и DeepFish дают одинаковые цвета; стрелка(Solar)=0x413A76; DeepFish зона=0x5D52A8; DeepFish рыба=0x0D0B0B; DeepFish стрелка=0x413A76; вики: custom UI; Control cap 0.15	Solar cfg, DeepFish v1.2.0, wiki	high
+Hammyshork	normal	0.15	0x969696,0x7A7A7A	0x434B5B				стрелка(Solar)=0x404041; вики: custom UI	Solar cfg, wiki	high
+Haunted Rod	normal	0.05							wiki	medium
+Heaven's Rod	normal	0.2							wiki	medium
+Ice Warpers Rod	normal	0.15							wiki	medium
+Igneous Rupturer	normal	0.3							wiki	medium
+Jack-o-Blazer	normal	0.16							wiki	medium
+Jinglestar Rod	other(bell)	0.4				колокольчик со счётчиком звонков над полосой	ввод игрока (клик)	нужно позвонить 10 раз подряд в правильный момент → +20% прогресса, затем 2 с перезарядка; ошибка обнуляет счётчик. Как именно выглядит «правильный момент» — не найдено	wiki, ReelProfiles(lead)	medium
+Katana Rod	normal	0.15							wiki	medium
+Kings Rod	normal	0.15							wiki	medium
+Kraken Rod	normal	0.2							wiki	medium
+Krampus's Rod	normal	0.15							wiki	medium
+Lemonade Serenade	other(squeeze)	0.2	0xFEF16C,0xFFBC4B	0x434B5B		капли лимонада падают на дорожку после отпускания	удержание ЛКМ до 2.5 с, затем отпустить	удержание «сжимает» полосу; каждые 0.5 с — капля (до 5); после отпускания капли падают: на зону +5%, мимо +1%. Цвета зависят от формы (Berrynade/Limenade/Final Form); стрелка(Solar)=0xB19641; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	high
+Leprechaun Line	normal	0							wiki	medium
+Leviathan's Fang Rod	normal	0.1							wiki	medium
+Liberty-Line	drops	0.1				фейерверк падает на полосу		фейерверк в начале (+30%) и периодически (+5%) падает НА полосу — похоже, ловить не надо	wiki, ReelProfiles(lead)	low
+Lobster Rod	normal	0.3							wiki	medium
+Long Rod	normal	-0.1							wiki	medium
+Lucid Rod	normal	-0.05							wiki	medium
+Lucky Rod	normal	0.07							wiki	medium
+Lullaby	other(metronome)	0.25	0xFDD9D2,0xDDF6FA	0x1C181A		метроном (маятник) над рыбой/полосой с подсвеченными секциями	ЛКМ (клик) когда маятник на секции; Q — смена режима	клик вне секции = промах (-5% прогресса); можно вообще не кликать. Каждые 2-4 такта луч бросает рыбу в центр. Solar: клик 50 мс при входе маятника в подсветку, ловля полосой продолжается; стрелка(Solar)=0xFCE8DC	Solar cfg, wiki, Solar code	high
+Luminescent Oath	normal	0.1	0xF1F1F1,0x0000FF	0x434B5B				во время Perfect Catch зона постепенно сужается (растёт Progress Speed). В Solar второй цвет зоны 0x0000FF — похоже на заглушку; стрелка(Solar)=0x848587; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	high
+Luminous Rod	normal	0.1							wiki	medium
+Maelstrom	charge	0.15	0xB8DDFD	0x555B71		шкала заряда над полосой	удержание ЛКМ, отпустить на >80%	как Cupid's Bow: отпустить при >80% и рыбе в зоне = +15% и 25% заморозить рыбу на 2-4 с; стрелка(Solar)=0x7E7DB8; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	medium
+Magma Rod	normal	0.15							wiki	medium
+Magnet Rod	normal	0.05							wiki	medium
+Marrow Rod	normal	0.1						Control cap 0.4	wiki	medium
+Masterline Rod	normal	0.2	0x47DCED	0xFFFFFF				стрелка(Solar)=0x47DCED; вики: custom UI	Solar cfg, wiki	high
+Merchant Rod	normal	0.05							wiki	medium
+Merlin's Staff	normal	0.1	0xF1F1F1	0x434B5B				стрелка(Solar)=0x848587	Solar cfg	high
+Meteoric Rod	other(dodge)	0.05	0x6C15B3,0x7818C4	0x311444		метеор шириной 13% дорожки падает каждые 4-6.5 с (до 5)		УВЕРНУТЬСЯ зоной: +10%; попадание в зону = -15% прогресса. В ReelProfiles нет; стрелка(Solar)=0xD7B8ED	Solar cfg, wiki	medium
+Microphone Rod	normal	0							wiki	medium
+Midas Rod	normal	0.2							wiki	medium
+MiguRod	other(slashes)	0.101	0xF8DCB3	0xFCD6C4		3 красных «!»-удара по дорожке (Chimera's Wrath)	ЛКМ (обычное)	41% на каждое движение рыбы; увернуться = +4%; удар режет полосу (она короче). DeepFish не уворачивается — просто ведёт рыбу; полоса находится сама, цвет рыбы бледный; DeepFish зона=0xE9B681,0xE0A66F,0xD1935B; DeepFish рыба=0xF9D9D4,0xFAD6CE,0xF9D4C7,0xF9D2C4,0xF8D0B7; вики: custom UI	Solar cfg, DeepFish v1.2.0, wiki	high
+Mission Specialist's Rod	normal	0.1							wiki	medium
+Moonlit Rod	normal	0.05							wiki	medium
+Mythical Rod	normal	0.05							wiki	medium
+Nates Blade	normal	0	0xB02727	0xFFDF3E,0x860502,0xFFC337				стрелка(Solar)=0x942121	Solar cfg	high
+Necrotic Rod	normal	0.05							wiki	medium
+New Years Rod	normal	0.26							wiki	medium
+Nico's Yarncaster	normal	0.1	0xF98FA7,0xF7D09A	0xFC8CA4				стрелка(Solar)=0x848587; вики: custom UI	Solar cfg, wiki	high
+NilCaster	normal	0.101							wiki	medium
+No-Life Rod	normal	0.28							wiki	medium
+Noctone	normal	0.25							wiki	medium
+Nocturnal Rod	normal	0.1							wiki	medium
+Noiseform	other(zones)	0	0x4FD187	0xA3F7D0		3 зоны по 12% дорожки; 3 вспышки-предупреждения указывают верную; затем луч 0.15 с; знак-фигура (круг/треугольник/квадрат) в центре экрана; падающие стрелы	ЛКМ (обычное)	50% каждые 3.5 с. Зона на верной: +20%; на неверной: -28% Control; 4 ошибки = мини-игра ОКОНЧЕНА. Solar: ищет фигуру в рамке по центру экрана и ведёт зону к такой же фигуре на дорожке. Зелёный градиент снизу = шанс Rhythmic. Цвета Solar и DeepFish сильно расходятся; стрелка(Solar)=0x000000; DeepFish зона=0x33A95F,0x2C894D; DeepFish рыба=0x0C4125; DeepFish стрелка=0x000000; вики: custom UI	Solar cfg, DeepFish v1.2.0, wiki, Solar code	high
+North Pole	normal	0							wiki	medium
+North-Star Rod	normal	0.04							wiki	medium
+Olympian Godbreaker	normal	0.18							wiki	medium
+Omniscient Spinecaster	normal	0.05	0x766964,0xB2ADED,0xBBB4F4,0x817CA1,0xC4BAA5,0xFDFBF5,0xFFFDF8	0xD9DAF2,0x9A9EDC,0x8285D4,0xBABCE8				стрелка(Solar)=0x826D3C,0xFFFDF8,0xC4B9A0,0xF1ECE4; вики: custom UI	Solar cfg, wiki	high
+Onirifalx	normal	0.17	0xB4DEF6,0x6688B5	0x000000				стрелка(Solar)=0x848587; вики: custom UI	Solar cfg, wiki	high
+Oppressor	other(parry)	0.1				снаряд летит в случайную точку дорожки, точка светится	Special Action (Shift/ПКМ по умолч.) — НЕ Q	держать зону на точке приземления и нажать пока светится: +25%; отскок можно парировать второй раз (+10%). Промах: Control x0.85, прогресс x0.88, полоса оглушена 2 с. Первый снаряд в начале, потом каждые 8-15 с. Полоса x1.3 быстрее, Control ≤ 0.15; вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать; Control cap 0.15	wiki, ReelProfiles(lead)	medium
+Original No-Life Rod	normal	0.2							wiki	medium
+Paintbrush	normal	0.123							wiki	medium
+Paleontologist's Rod	normal	0.1							wiki	medium
+Paper Fan Rod	normal	-0.05							wiki	medium
+Part	normal	0	0xFFFFFF,0xF1F1F1	0x7A7A7A				вики: custom UI	Solar cfg, wiki	high
+Patriot Rod	normal	0.04							wiki	medium
+Pen Rod	normal	0.15							wiki	medium
+Peppermint Rod	normal	0.12							wiki	medium
+Phoenix Rod	normal	0.02							wiki	medium
+Pinion's Aria	notes	0	0xB8DDFD	0x9DC8FC		ноты падают сверху через весь экран к полосе (каждые 2 с → 1 с)	ЛКМ/Space (обычное)	поймать ноту зоной: +0.025 Control (до +0.2) → зона шире; промах: -15% Control,-10% прогресса; 7 нот подряд → Resonance (рыба сама идёт за зоной, Control -0.075/с до -0.2 → зона сужается; промах ноты = конец). Зона движется x2 быстрее (+100% bar speed). Экран темнеет во время ловли. Цвет нот: Solar 0xD2C5FF, DeepFish 0xB2CFFF (расходятся); Solar ищет ноты во всей области Shake; ноты(Solar)=0xD2C5FF; ноты(DeepFish)=0xB2CFFF; вики: custom UI	Solar cfg, wiki, Solar code, DeepFish v1.2.0	high
+Plaguereaver	normal	0.4						Control cap 0.6	wiki	medium
+Plastic Rod	normal	0							wiki	medium
+Polaris Serenade	normal	0.4	0x7BE5D8	0x1F6FB0				стрелка(Solar)=0x021525; вики: custom UI; Control cap 0.6	Solar cfg, wiki	high
+Pool Noodle Rod	normal	0.05						вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Popsicle Rod	normal	0							wiki	medium
+Poseidon Rod	normal	0.2							wiki	medium
+Poseidon's Lance	normal	0				подсвеченная середина полосы	Q — режим копья	рыба в подсвеченной середине зоны: 35%/с пронзить (стан 3 с); вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Precision Rod	normal	0.05						полоса +40% скорости, когда рыба вне зоны, -40% — когда внутри	wiki	medium
+Rainbow Cluster Rod	normal	0	0xF68A8A,0x9369B6	0xEAEAEA				вики: custom UI	Solar cfg, wiki	high
+Random Rod	normal	0.1	0xF1F1F1,0xFFFFFF	0x000000				стрелка(Solar)=0x020202,0x0E0E0E; вики: custom UI	Solar cfg, wiki	high
+Rapid Rod	normal	0							wiki	medium
+Record Breaker	other(timing-key)	0.22	0x9E3030,0xDF6E6E,0xDC4A4A,0x661212,0x571A1A,0x7A3C3C,0x792929,0x380A0A	0x434B5B		пластинка с иглой над персонажем; жёлтый сектор	Special Action (Shift по умолч., настраивается); DeepFish жмёт F	проверка через 1.5 с после старта, потом каждые 10 с (до 12 за ловлю), окно 2.5 с; Crit +2 очка/+15%, Hit +1/+10%, промах -9% прогресса и -27% скорости полосы. Ловля полосой идёт параллельно. Клик мышью по пластинке тоже засчитывается — курсор держать в стороне. Control ≤ 0.3; Control cap 0.3	DeepFish v1.2.0, wiki	high
+Reinforced Rod	normal	0.1							wiki	medium
+Relic Rod	normal	-0.1							wiki	medium
+Remembrance	dual	-0.1	0x474747	0xFFFFFF		белая рыба (цель) и тёмная/чёрная рыба (избегать); в Departed — бабочка на полосе	ЛКМ (обычное)	тёмная рыба в зоне отнимает прогресс (x-1.0; Departed x-1.25). Living: обе в зоне = пауза; Departed: тёмная преследует полосу x2 быстрее. Бабочка: полоса -35% скорости, рыба -85% на 3 с. Цвета зависят от режима: DeepFish Departed зона 0x474747, Living 0xB5B5B5; рыба 0xFFFFFF; стрелка(Solar)=0xDBDDE0; DeepFish зона=0x474747,0xB5B5B5; DeepFish рыба=0xFFFFFF; вики: custom UI	Solar cfg, DeepFish v1.2.0, wiki	high
+Requiem	rhythm	0.1	0x30836A	0x0F2921			ЛКМ: нажатие и отпускание	каждое начало и конец нажатия, пока рыба в зоне, = +5% прогресса; слишком частые нажатия рвут леску. DeepFish: мин. удержание 200 мс и мин. пауза 200 мс; стрелка(Solar)=0x040404; вики: custom UI	Solar cfg, wiki, DeepFish v1.2.0	high
+Resourceful Rod	normal	-0.01							wiki	medium
+Riptide Rod	normal	0.05							wiki	medium
+Rod of the Cosmos	normal	0.1							wiki	medium
+Rod Of The Depths	normal	0.15							wiki	medium
+Rod Of The Eternal King	normal	0.175							wiki	medium
+Rod Of The Exalted One	normal	0.15							wiki	medium
+Rod Of The Forgotten Fang	normal	0.22							wiki	medium
+Rod of the Singularity	normal	0.08	0x8C3387,0xFECE5A	0x0E0A26				зона стартует в случайном месте; рыба в зоне — полоса -90% скорости, вне — +50%; стрелка(Solar)=0x848587; вики: custom UI	Solar cfg, wiki	high
+Rod Of The Zenith	normal	-0.1							wiki	medium
+Rod Of Time	normal	0.05							wiki	medium
+Rose Rend	normal	0.15							wiki	medium
+Rose Rod	normal	0.14							wiki	medium
+Ruinous Oath	normal	0.08	0xF1F1F1,0xFFFFFF	0x434B5B				во время Perfect Catch зона постепенно сужается; Solar использует predictive-регулятор; стрелка(Solar)=0x848587	Solar cfg, wiki, ReelProfiles(lead)	high
+Sand Castle Caster	charge	0.05	0xAE9251,0xB7A16F	0xEFC054		шкала заряда над полосой	удержание ввода (ЛКМ)	на 100% рыба полностью замерзает; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	medium
+Sanguine Spire	normal	0.125	0x540000	0x44110F				вики: custom UI	Solar cfg, wiki	high
+Santa's Miracle Rod	drops	0.25				падающие подарки	ЛКМ (обычное)	поймать подарок зоной = +10%	wiki, ReelProfiles(lead)	medium
+Scalding Hook	normal	0.12							wiki	medium
+Scarlet Ravager	normal	0.2							wiki	medium
+Scarlet Spincaster Rod	normal	-0.2							wiki	medium
+Scavenger Rod	normal	0.1							wiki	medium
+Scurvy Rod	normal	0							wiki	medium
+Seasons Rod	normal	0.03							wiki	medium
+Seraphic Rod	normal	0.25							wiki	medium
+Shady Rod	normal	0.08							wiki	medium
+Shamrock Rod	normal	0.15							wiki	medium
+Silly Fun Happy Rod	other(random)	-0.01	0xFFFF00	0x434B5B		одна из 5 вариаций: вращающаяся полоса / хаотично двигающаяся по экрану полоса / фейковое уведомление / скример после ловли / Bossfight	ЛКМ (обычное)	Bossfight ставит Control -0.29 (зона ~1%). Вне зоны прогресс падает очень быстро. Control ≤ 0.19. Solar: зона жёлтая 0xFFFF00; стрелка(Solar)=0x848587; вики: custom UI; Control cap 0.19	Solar cfg, wiki	high
+Smurf Rod	normal	0.1							wiki	medium
+SOULREAPER	normal	0.177							wiki	medium
+Soulseamed Felina	normal	0						зона залочена на Control 0 (30%); вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Sovereign Doombringer	normal	0.15							wiki	medium
+Spirit of the Forest	normal	-0.02							wiki	medium
+Spiritbinder	normal	0.03							wiki	medium
+Splitbranch Twig	other(choose-fish)	-0.1				выбор из 2 рыб (5 с) перед мини-игрой	клик по карточке рыбы	сама мини-игра не меняется (DeepFish). Ночью perfect catch даёт обе	wiki, DeepFish v1.2.0	high
+Spooky Rod	normal	0.2							wiki	medium
+Starshell Rod	drops	0.1				ракушки падают каждые 4 с; волна поверх полосы	ЛКМ (обычное)	схватить ракушку = +6%; волна толкает рыбу в сторону раз в 2 прохода; вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki, ReelProfiles(lead)	medium
+Steady Rod	normal	0.1							wiki	medium
+Steampunk Rod	normal	0.1				Kinetic Meter	ЛКМ+ПКМ — сброс шкалы (бафф)	необязательно	wiki	medium
+Stellarwave Melody	other(click-signs)	0.1	0xCDC4DF,0x6C6691	0xFFFEFF		12 знаков зодиака: ряд над полосой (порядок Aries→Pisces) и на полосе (случайный порядок)	клик мышью по знакам на полосе	кликать знаки на полосе в порядке ряда сверху, параллельно вести рыбу; +2% за знак, +0.3 Control на время. Курсор должен быть свободен (без shift-lock/1-го лица). DeepFish: рамка полосы 0x55446D (не цветная середина), рыба 0xAFDAE8, головка ноты 0xFFFFFF; DeepFish зона=0x55446D; DeepFish рыба=0xAFDAE8; вики: custom UI	Solar cfg, DeepFish v1.2.0, wiki, Solar code	high
+Stone Hammer	normal	0.5							wiki	medium
+Stone Rod	normal	0.2							wiki	medium
+Summit Rod	normal	0.25							wiki	medium
+Sunken Rod	normal	0.15							wiki	medium
+Superstar Rod	normal	0.1							wiki	medium
+Sweet-Stinger	normal	0.14							wiki	medium
+Sword of Darkness	normal	-0.17	0x171716	0x000000				вики: custom UI	Solar cfg, wiki	high
+Sword of Light	normal	0.17	0xCACACA	0xFFECC5				вики: custom UI	Solar cfg, wiki	high
+Tempest Rod	normal	0.15							wiki	medium
+Terrotrapper	normal	0.05							wiki	medium
+Test Rod	normal	0.15							wiki	medium
+Thalassar's Ruin	normal	-0.2	0x8E3D3D,0x481F1F	0x5C2729				стрелка(Solar)=0x000000; вики: custom UI	Solar cfg, wiki	high
+The Boom Ball	normal	0.5							wiki	medium
+The Lost Rod	normal	0.08							wiki	medium
+Tidal Wave Rod	normal	0.1							wiki	medium
+Tidemourner	normal	0.4							wiki	medium
+Tiki Rod	other(mask)	0.05	0xDDB174	0x773819		маска Тики в центре дорожки		рыба проходит под маской = +15%. Маска может перекрывать рыбу/зону при поиске цвета; стрелка(Solar)=0x6C3317; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	medium
+Titanium Rod	normal	0.3							wiki	medium
+Toxic Spire Rod	normal	0.3							wiki	medium
+Toxinburst Rod	normal	-0.02	0xF1F1F1,0xB869FD	0x434B5B				стрелка(Solar)=0x848587	Solar cfg	high
+Training Rod	normal	0.2							wiki	medium
+Tranquility Rod	rhythm	0.15	0x86E9EB,0x856ED1	0xED87C5		4 вертикальные дорожки, ноты падают к кольцам-целям; спец-ноты от энчантов	D F J K (по умолч.; в игре можно A S D F / Q W O P / стрелки)	обычная полоса НЕ показывается — вместо неё ритм-игра (SICK!!/Good!/Bad/Miss). Control расширяет окно попадания, Resilience замедляет ноты. Solar/DeepFish: опережение ~45 мс, скорость нот оценивается по движению. Есть Upscroll/Downscroll в настройках; стрелка(Solar)=0xFEFDBF; вики: custom UI	Solar cfg, wiki, Solar code, DeepFish v1.2.0	high
+Treasure Rod	normal	0.12							wiki	medium
+Trident Rod	normal	0.05							wiki	medium
+Tryhard Rod	normal	-0.37	0xC80000	0x000000				Control ≤ -0.13 (зона ≤ 17%), без +Control энчанта почти неиграбельна. Зона ярко-красная, когда рыба внутри, и тёмно-красная (почти как дорожка), когда снаружи. Solar: режим yolo (нейросеть). DeepFish примеры: зона 0x9E0406/0x37080C, рыба 0x30070C, дорожка 0x1F121A; стрелка(Solar)=0xDFACAE; вики: custom UI; Control cap -0.13	Solar cfg, wiki, DeepFish v1.2.0	high
+Upside-Down Rod	normal	0							wiki	medium
+Verdant Oath	other(subzone)	0.1	0x255B04	0x434B5B		полоса ломается пополам, в середине зелёная под-зона, по бокам коричневое «дерево»	ЛКМ (обычное)	прогресс только в зелёной части; касание рыбой коричневых краёв = -20% прогресса. Зелёная часть растёт от -0.1 до 0.3 Control; полная полоса залочена на 0.1. Solar ищет зелёную середину (0x255B04), DeepFish — коричневые края (0x67512C/0x65502D); стрелка(Solar)=0x848587; DeepFish зона=0x67512C,0x65502D; DeepFish рыба=0x434B5B; DeepFish стрелка=0x848587; вики: custom UI	Solar cfg, DeepFish v1.2.0, wiki	high
+Verdant Shear Rod	normal	0.1							wiki	medium
+View Smasher	normal	0.25							wiki	medium
+Vinefang Rod	normal	-0.11							wiki	medium
+Vineweaver Rod	normal	0.1							wiki	medium
+Volcanic Rod	normal	0.1							wiki	medium
+Voyager Rod	normal	0.08							wiki	medium
+Webweaver Rod	normal	0.03						вики: своя раскраска мини-игры (custom UI), цвета не найдены — калибровать	wiki	medium
+Wicked Fang Rod	normal	0							wiki	medium
+Wildflower Rod	normal	0.17							wiki	medium
+Wind Elemental	normal	0.055							wiki	medium
+Wingkeeper	normal	0.11						днём -0.1 Control и асимметричная скорость полосы (быстрее к рыбе, медленнее от неё)	wiki	medium
+Wingripper	normal	0.22	0x151515	0x707777				ночью базовый Control = -0.2 (зона 10%), полоса быстрее к рыбе и медленнее от неё. Зона тёмная 0x151515; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	high
+Wisdom Rod	normal	-0.02							wiki	medium
+xorcist	normal	0.08	0x060606,0x484848	0x9A9A9A		шкала Static над мини-игрой	ПКМ — потратить 25% Static	необязательная механика (+8% прогресса за нажатие); вики: custom UI	Solar cfg, wiki	high
+Zeus Rod	normal	0.13							wiki	medium
+Zeus's Thundermaul	normal	0.08							wiki	medium
+Olympian Godbreaker [skin Amouria]	normal	0.18	0xFF4FB9	0xFF83DA				скин/вариант Olympian Godbreaker: механика как у базовой удочки, другие цвета	Solar cfg	high
+Olympian Godbreaker [skin Fishi Citrus]	normal	0.18	0xFFB237,0xFFBD3D	0xFFE453				скин/вариант Olympian Godbreaker: механика как у базовой удочки, другие цвета; стрелка(Solar)=0xFC9A2A	Solar cfg	high
+Halibut Harpoon [skin Pufferfish Harpoon]	other(targets)	0.1	0xCFCFCF,0xC8C8C8	0x100F0F				скин/вариант Halibut Harpoon: механика как у базовой удочки, другие цвета; стрелка(Solar)=0x929292	Solar cfg	high
+Lemonade Serenade [variant Berrynade]	other(squeeze)	0.2	0xC699C0	0x434B5B				скин/вариант Lemonade Serenade: механика как у базовой удочки, другие цвета	Solar cfg	high
+Lemonade Serenade [variant Final Form]	other(squeeze)	0.2	0xFFF89D	0x434B5B				скин/вариант Lemonade Serenade: механика как у базовой удочки, другие цвета; стрелка(Solar)=0xB3AD82	Solar cfg	high
+Lemonade Serenade [variant Limenade]	other(squeeze)	0.2	0x7CAF4D,0x6EA13D	0x434B5B				скин/вариант Lemonade Serenade: механика как у базовой удочки, другие цвета; стрелка(Solar)=0x5B803B	Solar cfg	high
+Masterline Rod [skin Final Census]	normal	0.2	0xCECECE	0xFF000B				скин/вариант Masterline Rod: механика как у базовой удочки, другие цвета; стрелка(Solar)=0x9F9F9F	Solar cfg	high
+Nates Blade [old look]	normal	0	0xF2B82A	0xFF0101				скин/вариант Nates Blade: механика как у базовой удочки, другие цвета; стрелка(Solar)=0xB9901E	Solar cfg	high
+Noiseform [skin Ecosync]	other(zones)	0	0xDAFDF3,0xD8FDF2	0x63D9FA				скин/вариант Noiseform: механика как у базовой удочки, другие цвета	Solar cfg	high
+Noiseform [skin Kaboom!]	other(zones)	0	0x121212,0x282828	0xD55F1B				скин/вариант Noiseform: механика как у базовой удочки, другие цвета; стрелка(Solar)=0xECE0D9	Solar cfg	high
+Polaris Serenade [old look]	normal	0.4	0xF1F1F1,0xFFFFFF	0x29CAF5				скин/вариант Polaris Serenade: механика как у базовой удочки, другие цвета; стрелка(Solar)=0x848587	Solar cfg	high
+Remembrance [variant Black]	dual	-0.1	0x9B9B9B,0x9D9D9D	0xFFFFFF				скин/вариант Remembrance: механика как у базовой удочки, другие цвета; стрелка(Solar)=0xDBDDE0	Solar cfg	high
+Remembrance [variant DRED]	dual	-0.1	0xC60003,0xF0C42E,0x003C0A	0x8893A6				скин/вариант Remembrance: механика как у базовой удочки, другие цвета	Solar cfg	high
