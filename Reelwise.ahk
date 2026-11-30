@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.2"
+global APP_NAME := "Reelwise", APP_VER := "2.2.3"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -120,6 +120,7 @@ global Cap := 0
 global FISH_STD := 0x434B5B, BAR_STD := 0xF1F1F1
 ; рыба Chasm Stalker — тёмно-красная «таблетка» ровно 127,53,53 (стрелки на зоне 104–118,43–50 — дальше FishVar)
 global FISH_CHASM := 0x7F3535, ChasmFish := false
+global DuskMode := false                          ; Duskwire: зона тёмная, рыба белая — см. SenseDusk
 global FISH_BLEND := -1                            ; «серый→фиолетовый» Toxic Spire Rod — см. NearFish
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
 global WallL := "", WallR := "", WallKey := "", WallCL := 1e9, WallNL := 0, WallCR := -1e9, WallNR := 0
@@ -1608,7 +1609,7 @@ Lum(p) => ((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)
 
 ; {fx: центр рыбы или "", bar: [левый, правый] или 0}
 Sense() {
-    global LastFx, LastFxMiss
+    global LastFx, LastFxMiss, DuskMode
     if AriaMode
         return SenseAria()
     CapInit()
@@ -1616,6 +1617,11 @@ Sense() {
         , "ptr", Cap.scr, "int", BX, "int", BY, "uint", 0xCC0020)
         return {fx: "", bar: 0}
     mid := Cap.h // 2
+    if DuskMode {
+        d := SenseDusk(mid, true)
+        if d
+            return d
+    }
     ; сначала стандартные цвета игры, потом подобранные/выбранные: неудачный подбор не перебьёт стандарт
     bar := FindBar(mid, BAR_STD)
     if (!bar && BarColor != BAR_STD)
@@ -1638,6 +1644,15 @@ Sense() {
         if (rb && (!bar || rb[2] - rb[1] > bar[2] - bar[1]))
             bar := rb
     }
+    if (fx = "" || !bar) && (d := SenseDusk(mid, false)) {
+        DuskMode := true
+        try AddLog("Удочка Duskwire: зона тёмная, рыба белая — веду по ним")
+        return d
+    }
+    if (DuskMode && fx != "" && bar) {
+        DuskMode := false
+        try AddLog("Обычная мини-игра — режим Duskwire выключен")
+    }
     if (fx = "")
         LastFxMiss++
     else
@@ -1647,6 +1662,61 @@ Sense() {
     else if (fx = "")                             ; не видно ничего — может, у удочки оба цвета свои
         LearnPair(mid)
     return {fx: fx = "" ? "" : BX + fx, bar: bar ? [BX + bar[1], BX + bar[2]] : 0}
+}
+
+; Duskwire (кадр владельца 30.11): зона непрозрачная серая, слева направо темнеет 0x363636 → 0x000000,
+; рыба — белая линия 0xFFFFFF. Включается сам, когда обычные цвета не видны, а такая пара видна;
+; в режиме (keep) зона без рыбы тоже годится — рыба на миг пропадает под украшениями
+SenseDusk(mid, keep) {
+    global LastFx, LastFxMiss
+    z := FindBarDusk(mid)
+    if !z
+        return 0
+    ref := (LastFx != "" && LastFxMiss < 18) ? LastFx : (z[1] + z[2]) / 2
+    fx := FindFish(mid, 0xFFFFFF, ref)
+    if (fx = "") {
+        if !keep
+            return 0
+        LastFxMiss++
+    } else
+        LastFx := fx, LastFxMiss := 0
+    return {fx: fx = "" ? "" : BX + fx, bar: [BX + z[1], BX + z[2]]}
+}
+; серая (R≈G≈B) тёмная полоса ≥ 30 px, которая слева направо только темнеет: от ≥ 0x18 выше конца до ≤ 0x0C;
+; светлые куски до 14 px внутри (рыба, её сглаженные края) пропускаются. Края, закрытые рыбой,
+; достраиваются по наклону перехода (левый край зоны ~0x36, правый 0x00), не дальше 20 px
+FindBarDusk(row) {
+    w := Cap.w, best := 0, l := -1, r := -1, sv := 0, pv := 0, gap := 0, lb := -99
+    loop w + 1 {
+        x := A_Index - 1
+        if (x < w) {
+            p := Px(x, row), cr := (p >> 16) & 0xFF, cg := (p >> 8) & 0xFF, cb := p & 0xFF
+            dark := Max(cr, cg, cb) - Min(cr, cg, cb) <= 4 && cg <= 0x40
+        } else
+            dark := false
+        if (l >= 0 && dark && x - lb <= 3 && cg <= pv + 12) {   ; сглаженный край рыбы (0x06, 0x0E) — не в счёт
+            gap := 0
+            continue
+        }
+        if (l >= 0 && dark && cg <= pv + 3) {     ; продолжается
+            r := x, pv := Min(pv, cg), gap := 0
+            continue
+        }
+        if (l >= 0 && !dark && x < w && gap < 14 && cg > 0x40) {   ; светлое внутри — рыба
+            gap++, lb := x
+            continue
+        }
+        if (l >= 0 && r - l >= 30 && sv - pv >= 0x18 && pv <= 0x0C && sv <= 0x48) {
+            k := (sv - pv) / (r - l)
+            zl := l - Min(20, Max(0, (0x36 - sv) / k)), zr := r + Min(20, Max(0, pv / k))
+            if (!best || zr - zl > best[2] - best[1])
+                best := [Max(0, Round(zl)), Min(w - 1, Round(zr)), 1.0]
+        }
+        l := -1, gap := 0
+        if dark
+            l := x, r := x, sv := cg, pv := cg
+    }
+    return best
 }
 
 ; самый длинный отрезок цвета полоски (дырки до 40 px — иконка рыбы); «на всю строку» = фон

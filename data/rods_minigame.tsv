@@ -78,7 +78,7 @@ Destiny Rod	normal	0.2							wiki	medium
 Doomsekkar Rod	normal	0.1	0x9064C0,0xA97ADC,0x8F57CC,0x9057CD,0x683A9A,0x7546A8	0x0C080F,0x110C16		тыквы-бомбы на дорожке (до 6)		бомбы ставятся на дорожку вдали от рыбы, взрываются, когда рыба в них входит — лишние объекты на дорожке; стрелка(Solar)=0x7D55A8,0x5F3B87,0x7751A1; вики: custom UI	Solar cfg, wiki	high
 Dreambreaker	other(inverted)	0.23				края экрана темнеют	ЛКМ (инверсия)	после 40% прогресса управление инвертируется: полоса сама едет вправо, нажатие двигает влево. DeepFish переключается сам ~1.5 с после начала движения	wiki, DeepFish v1.2.0	high
 Dusekkar Rod	normal	0.05							wiki	medium
-Duskwire	normal	-0.2	0x2F2F2F,0x050506	0xFFFFFF				Control ≤ -0.15 (зона ≤ 15%). Инверсия цветов: зона тёмная (0x2F2F2F/0x050506), рыба белая; вики: custom UI; Control cap -0.15	Solar cfg, wiki, ReelProfiles(lead)	high
+Duskwire	normal	-0.2	0x2F2F2F,0x050506	0xFFFFFF				Control ≤ -0.15 (зона ≤ 15%). Инверсия цветов: зона тёмная, слева направо 0x363636→0x000000 (кадр владельца 30.11), рыба белая ~8 px с кружком; в Reelwise 2.2.3 — SenseDusk; вики: custom UI; Control cap -0.15	Solar cfg, wiki, ReelProfiles(lead)	high
 Dutchman's Rod	normal	0.1	0x3E8A67,0x3C8463,0x2D5C44,0x31654B,0x2F5944,0x315744	0xAFD6C0,0x719781,0x577E66,0x436754			Special Action — выстрел рыбой (Spectral Barrage)	необязательно; не пускает рыбу к краям до 10%; стрелка(Solar)=0x2B4B3B,0x3C7A5A,0x1F392C; вики: custom UI	Solar cfg, wiki	high
 Eardrum	normal	0.3							wiki	medium
 Egg Rod	normal	0.15							wiki	medium
