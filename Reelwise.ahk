@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.13"
+global APP_NAME := "Reelwise", APP_VER := "2.2.14"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1293,7 +1293,9 @@ Reel() {
             ; первые ~2 с подсечки зона стоит по центру, что ни жми — это не стенка (ночь 30.11: ложная стенка 727)
             if (zStart = "")
                 zStart := bar[1]
-            if (!zMoved && Abs(bar[1] - zStart) > 3)
+            ; > 25 px: зона «оттаивает» медленно, и при зажатой кнопке первые полсекунды почти стоит — это не стенка
+            ; (30.11, 23:09, Duskwire: ложная стенка ~1001 у самого центра, цель упёрлась в неё и рыба ушла)
+            if (!zMoved && Abs(bar[1] - zStart) > 25)
                 zMoved := true
             if zMoved
                 WallLearn(fx, bar, hist), DecoyLearn(fx, bar, hist, now, t0)
@@ -1868,6 +1870,12 @@ SenseDusk(mid, keep) {
             continue
         if !(c := FindBarDusk(y, keep))
             continue
+        ; та же строка, что в прошлом кадре, и зона с видимым левым краем нужной ширины — верим без перепроверки:
+        ; перепроверка каждого кадра замедлила цикл с ~40 до ~26 кадров/с, и зону стало раскачивать (30.11, 23:09)
+        if (!i && (c[4] || c[5]) && DuskW && Abs(c[2] - c[1] - DuskW) <= 4) {
+            z := c, zr := y
+            break
+        }
         c2 := y + 3 <= Cap.h - 3 ? FindBarDusk(y + 3, keep) : 0
         if (!c2 || Abs(c2[1] - c[1]) > 6)
             c2 := y - 3 >= 2 ? FindBarDusk(y - 3, keep) : 0
