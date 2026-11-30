@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.14"
+global APP_NAME := "Reelwise", APP_VER := "2.2.15"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -144,6 +144,7 @@ global FISH_BLEND := -1                            ; «серый→фиолет
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
 global WallL := "", WallR := "", WallKey := "", WallCL := 1e9, WallNL := 0, WallCR := -1e9, WallNR := 0
 global WALL_REST := 0.5
+global DUSK_ACCEL := 1070, DUSK_LAG_MS := 200      ; Duskwire: разгон зоны px/с² и задержка ответа игры (см. Reel)
 global Decoys := [], DecoyKey := ""               ; места ложной «рыбы» (x в кадре полосы) — см. DecoyLearn
 global Sess := 0                                   ; итог текущего запуска — SessionStart/SessionSummary
 global CalibLeft := 0                              ; сколько рыб ещё калибровать (F10) — CalibrateNext
@@ -614,7 +615,7 @@ DecoyLearn(fx, bar, hist, now, t0) {
 }
 IsDecoy(x) {
     global Decoys, DecoyKey
-    k := BX "_" BW "_" AriaMode
+    k := BX "_" BW "_" AriaMode "_" (Rod = "dusk" || DuskMode)
     if (k != DecoyKey)
         DecoyKey := k, Decoys := []
     for d in Decoys
@@ -1205,8 +1206,14 @@ FishLoop() {
 Reel() {
     global HoldBias, CalibLeft
     ; у Pinion's Aria зона разгоняется вдвое быстрее — те же нажатия дают вдвое больше, усиление меньше
-    accel := AriaMode ? BarAccel * 2 : BarAccel, f := BarAccel / accel
-    Kp := Stiffness * 0.5 * f, Kd := Smooth * 0.4 * Sqrt(f), Ki := 0.0001
+    ; Duskwire: своя физика зоны. Подгонка по 8 рыбам 30.11–01.12 (23:50–00:05, рыбы бегают по всей дорожке):
+    ; разгон ~1070 px/с² (а не 650), игра отвечает на клик через ~140–200 мс (а не 60). Со старыми числами макрос
+    ; перелетал рыбу на 100–200 px туда-обратно («на рыбе» 35–49%). Симулятор на этих рыбах: задержка 200 мс и
+    ; жёсткость ×0,75 держат рыбу при реальной задержке 140–260 мс («на рыбе» 82–98%, было 29–84%)
+    duskR := (Rod = "dusk" || DuskMode) && !AriaMode
+    accel := AriaMode ? BarAccel * 2 : duskR ? DUSK_ACCEL : BarAccel, f := duskR ? 1 : BarAccel / accel
+    lagMs := duskR ? DUSK_LAG_MS : GameLagMs
+    Kp := Stiffness * 0.5 * f * (duskR ? 0.75 : 1), Kd := Smooth * 0.4 * Sqrt(f), Ki := 0.0001
     hist := []
     t0 := QpcMs(), lastSeen := t0, lastT := 0, lastC := "", lastF := "", dbg := ""   ; dbg — покадровый журнал (reel_log.csv)
     calib := CalibLeft > 0, calibP := 0, calibSwitch := 0, calibStart := ""
@@ -1297,8 +1304,13 @@ Reel() {
             ; (30.11, 23:09, Duskwire: ложная стенка ~1001 у самого центра, цель упёрлась в неё и рыба ушла)
             if (!zMoved && Abs(bar[1] - zStart) > 25)
                 zMoved := true
-            if zMoved
-                WallLearn(fx, bar, hist), DecoyLearn(fx, bar, hist, now, t0)
+            if zMoved {
+                WallLearn(fx, bar, hist)
+                ; не на Duskwire: рыба там белая (цвет не подбирается), а «рыба у стоящей зоны» — это старт подсечки.
+                ; 01.12, 00:05: настоящая рыба у центра (x 961, 949) стала «ложной», дальше 30 рыб сорвались
+                if !duskR
+                    DecoyLearn(fx, bar, hist, now, t0)
+            }
         }
         ; края дорожки (центр зоны не может выйти за lo..hi). Зона у стенки и «едет» в неё — на деле стоит
         lo := WallL != "" ? WallL + half : -1e9, hi := WallR != "" ? WallR - half : 1e9
@@ -1308,12 +1320,12 @@ Reel() {
         vv := bv * 1000, px := c, tt := 0, k := 1
         pend := []
         for h in hist
-            if (h[1] > now - GameLagMs)
+            if (h[1] > now - lagMs)
                 pend.Push(h[2])
         lastP := hist.Length ? hist[hist.Length][2] : 0
-        while (tt < GameLagMs) {
+        while (tt < lagMs) {
             aa := (k <= pend.Length ? pend[k] : lastP) ? accel : -accel
-            d := Min(FrameMs, GameLagMs - tt) / 1000
+            d := Min(FrameMs, lagMs - tt) / 1000
             px += vv * d + 0.5 * aa * d * d, vv += aa * d
             ; удар о стенку: зона отскакивает с ~половиной скорости (записи 29.11: 381 удар, медиана 0.49)
             if (px < lo && vv < 0)
@@ -1330,7 +1342,7 @@ Reel() {
         offMax := Min(CenterMaxPx, 0.2 * half)
         if (Abs(dc) > CenterDeadPx)
             off := Max(-offMax, Min(offMax, CenterPull * (Abs(dc) - CenterDeadPx) * (dc > 0 ? 1 : -1)))
-        tgt := fx + off + fv * GameLagMs, tv := fv
+        tgt := fx + off + fv * lagMs, tv := fv
         hn := half
         if AriaMode {
             jd := JudgeNotes(now, predicted ? 0 : bar)
