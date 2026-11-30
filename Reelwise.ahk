@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.7"
+global APP_NAME := "Reelwise", APP_VER := "2.2.8"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -137,7 +137,7 @@ global FISH_STD := 0x434B5B, BAR_STD := 0xF1F1F1
 ; рыба Chasm Stalker — тёмно-красная «таблетка» ровно 127,53,53 (стрелки на зоне 104–118,43–50 — дальше FishVar)
 global FISH_CHASM := 0x7F3535, ChasmFish := false
 global DuskSeen := 0, DuskStd := 0
-global DuskW := 0, DuskWKey := "", DuskShots := 0  ; ширина целой зоны Duskwire (узнаётся сама), снимки обрывков
+global DuskW := 0, DuskWKey := "", DuskShots := 0, DuskLost := 0  ; ширина целой зоны Duskwire (узнаётся сама), снимки обрывков
 global DuskMode := false                          ; Duskwire: зона тёмная, рыба белая — см. SenseDusk
 global FISH_BLEND := -1                            ; «серый→фиолетовый» Toxic Spire Rod — см. NearFish
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
@@ -1201,7 +1201,7 @@ Reel() {
     frames := 0, onFish := 0, centered := 0, sumAbsE := 0, crossings := 0, lastSign := 0, lastHalf := 40
     ; Pinion's Aria: стартовая ширина зоны этой рыбы и Resonance (зона сжалась — рыба сама идёт за зоной)
     firstBar := 0, wStart := [], baseW := 0, reson := false, resCnt := 0, resSince := 0, resMs := 0, resTimes := 0, loopPrev := t0, jd := ""
-    streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false, zStart := "", zMoved := false
+    streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false, zStart := "", zMoved := false, lastZc := ""
     while Running {
         ; Roblox потерял фокус (вышло другое окно) — отпустить мышь и ждать: иначе клики уйдут в чужое окно
         if !WinActive(ROBLOX) {
@@ -1224,7 +1224,7 @@ Reel() {
         ; не бросать подсечку раньше времени (живая проверка 29.11, Chasm Stalker: первая рыба срывалась за 2 с)
         if bar
             lastSeen := now, everBar := true
-        else if (now - lastSeen > (everBar ? ReelEndMs : Max(ReelEndMs, 6000)))
+        else if (now - lastSeen > (everBar ? ((Rod = "dusk" || DuskMode) ? 5000 : ReelEndMs) : Max(ReelEndMs, 6000)))
             break
         predicted := false
         if !bar {
@@ -1232,7 +1232,8 @@ Reel() {
                 pc := lastC + bv * (now - lastT)          ; полоска на миг пропала — ведём по инерции
                 bar := [pc - lastHalf, pc + lastHalf], predicted := true
             } else {
-                SetHold(fx > BX + BW / 2)
+                ; зоны давно не видно: жмём в сторону рыбы от последнего центра зоны (если он был), иначе от центра
+                SetHold(fx > (lastZc != "" ? lastZc : BX + BW / 2))
                 lastC := ""
                 WaitUntil(now + FrameMs)
                 continue
@@ -1246,7 +1247,7 @@ Reel() {
                 bv := 0.55 * bv + 0.45 * (c - lastC) / dt
                 fv := 0.55 * fv + 0.45 * (fx - lastF) / dt
             }
-            lastT := now, lastC := c, lastF := fx, lastHalf := half
+            lastT := now, lastC := c, lastF := fx, lastHalf := half, lastZc := c
             ; первые ~2 с подсечки зона стоит по центру, что ни жми — это не стенка (ночь 30.11: ложная стенка 727)
             if (zStart = "")
                 zStart := bar[1]
@@ -1812,13 +1813,22 @@ Sense() {
 ; рыба — белая линия 0xFFFFFF. Включается сам, когда обычные цвета не видны, а такая пара видна;
 ; в режиме (keep) зона без рыбы тоже годится — рыба на миг пропадает под украшениями
 SenseDusk(mid, keep) {
-    global LastFx, LastFxMiss
-    global DuskShots
+    global LastFx, LastFxMiss, DuskShots
     z := FindBarDusk(mid)
-    if !z
-        return 0
+    if !z {
+        if !keep
+            return 0
+        ; зоны не видно, а рыба есть — ведём по рыбе (Reel сам держит прогноз зоны), а не бросаем подсечку
+        ref := (LastFx != "" && LastFxMiss < 18) ? LastFx : Cap.w / 2
+        fx := FindFish(mid, 0xFFFFFF, ref)
+        if (fx = "")
+            return 0
+        DuskLostShot("zone")
+        LastFx := fx, LastFxMiss := 0
+        return {fx: BX + fx, bar: 0}
+    }
     ; обрывок зоны — сохранить кадр (до 40 за запуск), чтобы потом понять, откуда они берутся
-    if (!z[4] && DuskW && !TestMode && DuskShots < 40) {
+    if (!z[5] && DuskW && !TestMode && DuskShots < 40) {     ; левый край виден — достройка точная, кадр не нужен
         dir := A_ScriptDir "\dusk_frames"
         if !DuskShots++ {
             try DirCreate(dir)
@@ -1831,10 +1841,26 @@ SenseDusk(mid, keep) {
     if (fx = "") {
         if !keep
             return 0
+        DuskLostShot("fish")
         LastFxMiss++
     } else
         LastFx := fx, LastFxMiss := 0
     return {fx: fx = "" ? "" : BX + fx, bar: [BX + z[1], BX + z[2]]}
+}
+; во время подсечки на Duskwire что-то пропало — снимок кадра (до 40 за запуск, не чаще 10 раз/с): живая игра 30.11,
+; рыбы по ~4 с — макрос на 2,5–3-й секунде перестал видеть зону или рыбу, бросил подсечку и стал забрасывать
+DuskLostShot(why) {
+    global DuskLost
+    static lostT := 0
+    if (TestMode || !Running || DuskLost >= 40 || A_TickCount - lostT < 100)
+        return
+    lostT := A_TickCount
+    dir := A_ScriptDir "\dusk_frames"
+    if !DuskLost++ {
+        try DirCreate(dir)
+        try AddLog("Duskwire: во время подсечки пропадает " (why = "zone" ? "зона" : "рыба") " — кадры сохраняю в dusk_frames (lost_…, до 40)")
+    }
+    try SaveCap(dir "\lost_" FormatTime(, "HHmmss") "_" A_MSec "_" why ".png")
 }
 ; серая (R≈G≈B) тёмная полоса ≥ 30 px, которая слева направо только темнеет: от ≥ 0x18 выше конца до ≤ 0x0C;
 ; светлые куски до 14 px внутри (рыба, её сглаженные края) пропускаются.
@@ -1886,7 +1912,7 @@ FindBarDusk(row) {
                 k := (sv - pv) / (r - l)
                 zl := l - Min(20, Max(0, (0x36 - sv) / k)), zr := r + Min(20, Max(0, pv / k))
             }
-            c := [Max(0, Round(zl)), Min(w - 1, Round(zr)), 1.0, whole]
+            c := [Max(0, Round(zl)), Min(w - 1, Round(zr)), 1.0, whole, whole || (sv >= 0x30 && !sb)]   ; 5-е: левый край виден
             if (!best || (whole && !best[4]) || (whole = best[4] && zr - zl > best[2] - best[1]))
                 best := c
         }
