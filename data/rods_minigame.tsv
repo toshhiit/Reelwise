@@ -252,7 +252,7 @@ Tidal Wave Rod	normal	0.1							wiki	medium
 Tidemourner	normal	0.4							wiki	medium
 Tiki Rod	other(mask)	0.05	0xDDB174	0x773819		маска Тики в центре дорожки		рыба проходит под маской = +15%. Маска может перекрывать рыбу/зону при поиске цвета; стрелка(Solar)=0x6C3317; вики: custom UI	Solar cfg, wiki, ReelProfiles(lead)	medium
 Titanium Rod	normal	0.3							wiki	medium
-Toxic Spire Rod	normal	0.3							wiki	medium
+Toxic Spire Rod	normal	0.3		0x7B8AAA..0x430199				с шансом рыба становится фиолетовой и переливается из 0x7B8AAA в 0x430199 (макрос: NearFish/FISH_BLEND)	wiki, live 30.11	high
 Toxinburst Rod	normal	-0.02	0xF1F1F1,0xB869FD	0x434B5B				стрелка(Solar)=0x848587	Solar cfg	high
 Training Rod	normal	0.2							wiki	medium
 Tranquility Rod	rhythm	0.15	0x86E9EB,0x856ED1	0xED87C5		4 вертикальные дорожки, ноты падают к кольцам-целям; спец-ноты от энчантов	D F J K (по умолч.; в игре можно A S D F / Q W O P / стрелки)	обычная полоса НЕ показывается — вместо неё ритм-игра (SICK!!/Good!/Bad/Miss). Control расширяет окно попадания, Resilience замедляет ноты. Solar/DeepFish: опережение ~45 мс, скорость нот оценивается по движению. Есть Upscroll/Downscroll в настройках; стрелка(Solar)=0xFEFDBF; вики: custom UI	Solar cfg, wiki, Solar code, DeepFish v1.2.0	high

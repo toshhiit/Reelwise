@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.1"
+global APP_NAME := "Reelwise", APP_VER := "2.2.2"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -120,6 +120,7 @@ global Cap := 0
 global FISH_STD := 0x434B5B, BAR_STD := 0xF1F1F1
 ; рыба Chasm Stalker — тёмно-красная «таблетка» ровно 127,53,53 (стрелки на зоне 104–118,43–50 — дальше FishVar)
 global FISH_CHASM := 0x7F3535, ChasmFish := false
+global FISH_BLEND := -1                            ; «серый→фиолетовый» Toxic Spire Rod — см. NearFish
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
 global WallL := "", WallR := "", WallKey := "", WallCL := 1e9, WallNL := 0, WallCR := -1e9, WallNR := 0
 global WALL_REST := 0.5
@@ -1589,6 +1590,18 @@ CapFree() {
 Px(x, y) => NumGet(Cap.bits, (y * Cap.w + x) * 4, "uint") & 0xFFFFFF
 Near(p, col, v) => Abs(((p >> 16) & 0xFF) - ((col >> 16) & 0xFF)) <= v
     && Abs(((p >> 8) & 0xFF) - ((col >> 8) & 0xFF)) <= v && Abs((p & 0xFF) - (col & 0xFF)) <= v
+; Toxic Spire Rod: рыба с шансом становится фиолетовой и переливается из серой 0x7B8AAA в 0x430199
+; (сказал владелец 30.11; все 99 подобранных за ночь цветов лежат на этой прямой, отклонение ≤ 9).
+; col = FISH_BLEND — «любой цвет на этой прямой», иначе обычное сравнение с одним цветом
+NearFish(p, col, v) {
+    if (col != FISH_BLEND)
+        return Near(p, col, v)
+    r := (p >> 16) & 0xFF, g := (p >> 8) & 0xFF, b := p & 0xFF
+    t := Max(0, Min(1, ((r - 123) * -56 + (g - 138) * -137 + (b - 170) * -17) / 22194))
+    v += 2
+    return Abs(r - 123 + 56 * t) <= v && Abs(g - 138 + 137 * t) <= v && Abs(b - 170 + 17 * t) <= v
+}
+OnBlend(c) => NearFish(c, FISH_BLEND, 4)
 ColDiff(p, q) => Max(Abs(((p >> 16) & 0xFF) - ((q >> 16) & 0xFF)), Abs(((p >> 8) & 0xFF) - ((q >> 8) & 0xFF))
     , Abs((p & 0xFF) - (q & 0xFF)))
 Lum(p) => ((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)
@@ -1612,8 +1625,10 @@ Sense() {
     ; Chasm Stalker: рыба 127–128,53–54,53–54 — подобранный цвет может быть 0x803535, не ровно FISH_CHASM
     chasmCol := Near(FishColor, FISH_CHASM, 6)
     global ChasmFish := false
+    ; подобранный цвет лежит на переливе Toxic Spire — ищем сразу весь перелив, а не один его оттенок
+    ; (иначе цвет «уезжает» и подбирается заново раз в секунду: 61 раз за 2,5 мин 30.11)
     if (fx = "" && FishColor != FISH_STD)
-        fx := FindFish(mid, FishColor, ref), ChasmFish := chasmCol && fx != ""
+        fx := FindFish(mid, OnBlend(FishColor) ? FISH_BLEND : FishColor, ref), ChasmFish := chasmCol && fx != ""
     if (fx = "" && !chasmCol)
         fx := FindFish(mid, FISH_CHASM, ref), ChasmFish := fx != ""
     ; Chasm Stalker: зона красная с переливом (0x913B3B…0xB44B4B), а над украшением в центре шкалы —
@@ -1689,7 +1704,7 @@ FindFish(mid, col, ref) {
         best := "", bestD := 1e9, a := -1, b := -1
         loop w {
             x := A_Index - 1
-            if Near(Px(x, row), col, FishVar) {
+            if NearFish(Px(x, row), col, FishVar) {
                 if (a >= 0 && x - b <= 3)
                     b := x
                 else {
@@ -1712,7 +1727,7 @@ FishCand(a, b, row, col, ref, &best, &bestD) {
     c := (a + b) // 2, sup := 0, v := FishVar + 6
     for d in [-6, -3, 3, 6] {
         y := Max(0, Min(Cap.h - 1, row + d))
-        if (Near(Px(c - 1, y), col, v) || Near(Px(c, y), col, v) || Near(Px(c + 1, y), col, v))
+        if (NearFish(Px(c - 1, y), col, v) || NearFish(Px(c, y), col, v) || NearFish(Px(c + 1, y), col, v))
             sup++
     }
     if (sup < 3)

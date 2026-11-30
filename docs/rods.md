@@ -437,7 +437,7 @@
 | Tidal Wave Rod | 0.1 | 40% |  |  |  |
 | Tidemourner | 0.4 | 70% |  |  |  |
 | Titanium Rod | 0.3 | 60% |  |  |  |
-| Toxic Spire Rod | 0.3 | 60% |  |  |  |
+| Toxic Spire Rod | 0.3 | 60% |  | 0x7B8AAA → 0x430199 | с шансом рыба фиолетовая, переливается (живая игра 30.11) |
 | Toxinburst Rod | -0.02 | 28% | 0xF1F1F1, 0xB869FD | 0x434B5B | стрелка(Solar)=0x848587 |
 | Training Rod | 0.2 | 50% |  |  |  |
 | Treasure Rod | 0.12 | 42% |  |  |  |
