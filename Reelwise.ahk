@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.3"
+global APP_NAME := "Reelwise", APP_VER := "2.2.4"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -77,6 +77,21 @@ global CenterDeadPx := Float(Ld("Reel", "CenterDeadPx", 100))
 global ReelEndMs := Integer(Ld("Reel", "ReelEndMs", 1500))
 global AfterCatchMs := Integer(Ld("Reel", "AfterCatchMs", 2500))
 global AriaMode := Integer(Ld("Rod", "Aria", 0))              ; Pinion's Aria: ноты, своя полоса
+; какая удочка в руках: auto — макрос узнаёт сам (обычная ↔ ноты Aria, Duskwire); остальные — ищется только
+; мини-игра этой удочки, режимы сами не переключаются (идея владельца 30.11 после ложных мини-игр на Duskwire)
+global RODS := ["Авто — узнаёт сама", "Обычная", "Pinion's Aria (ноты)", "Duskwire", "Toxic Spire Rod", "Chasm Stalker"]
+global ROD_KEYS := ["auto", "normal", "aria", "dusk", "toxic", "chasm"]
+global Rod := Ld("Rod", "Name", "auto")
+if !RodIdx()
+    Rod := "auto"
+if (Rod != "auto")
+    AriaMode := Rod = "aria" ? 1 : 0
+RodIdx() {
+    for i, k in ROD_KEYS
+        if (k = Rod)
+            return i
+    return 0
+}
 
 ; =============================== НАСТРОЙКИ: ОЦЕНКА ===============================
 global MUTATIONS := ["Abyssal", "Albino", "Amber", "Big", "Giant", "Bioluminescent", "Boreal"
@@ -120,6 +135,7 @@ global Cap := 0
 global FISH_STD := 0x434B5B, BAR_STD := 0xF1F1F1
 ; рыба Chasm Stalker — тёмно-красная «таблетка» ровно 127,53,53 (стрелки на зоне 104–118,43–50 — дальше FishVar)
 global FISH_CHASM := 0x7F3535, ChasmFish := false
+global DuskSeen := 0, DuskStd := 0
 global DuskMode := false                          ; Duskwire: зона тёмная, рыба белая — см. SenseDusk
 global FISH_BLEND := -1                            ; «серый→фиолетовый» Toxic Spire Rod — см. NearFish
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
@@ -169,7 +185,7 @@ if QuitAfter
 ; ============================================================================
 BuildGui() {
     global G, StatusTxt, StatsTxt, BtnStart, BtnTest, TabFish, TabApp, LogBox, FooterTxt, BtnGear, ColLine
-    global PrevFish, PrevBar, SeeTxt, RegionTxt, TgAria, AriaHint
+    global PrevFish, PrevBar, SeeTxt, RegionTxt, DdRod, AriaHint
     global EdCast, EdKp, EdKd, EdShake, EdAfter, EdLag, EdEquip, TgAuto, SlPower, PowerTxt
     global ATextTxt, AMutTxt, AInfoTxt, ACoordTxt, EdTargets, EdDelay1, EdDelay2, EdMax, TgKey1
     global TgTop, TgHints, TgHide, TgUpd, BuildCol
@@ -207,7 +223,10 @@ BuildGui() {
     BtnTest := MkBtn(L + 280, 176, CW - 280, 46, "Тест   F3", (*) => (CurTab = "fish" ? ToggleTest() : ATest()), "ghost")
 
     T := "fish"
-    TgAria := MkToggle(T, L, 238, CW, "Ноты Pinion's Aria", AriaMode, (*) => (ApplySettings(), UpdateAriaHint()))
+    G.SetFont("s10 norm c" C_TXT, "Segoe UI")
+    Add(T, "Text", "x" L " y238 w80 h26 +0x200 BackgroundTrans", "Удочка")
+    DdRod := Add(T, "DropDownList", "x" (L + 80) " y237 w" (CW - 80) " R8 Choose" RodIdx() " Background" C_FIELD, RODS)
+    DdRod.OnEvent("Change", (*) => SetRod(ROD_KEYS[DdRod.Value]))
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
     AriaHint := Add(T, "Text", "x" L " y264 w" CW " h18 BackgroundTrans", "")
     UpdateAriaHint()
@@ -311,9 +330,22 @@ BuildGui() {
 }
 
 UpdateAriaHint() {
-    AriaHint.Text := TgVal(TgAria)
-        ? "Зона ловит падающие ноты, рыба — ближе к центру зоны."
+    AriaHint.Text := Rod = "auto" ? "Сама: обычная, ноты Aria, Duskwire" (AriaMode ? " · сейчас ноты" : DuskMode ? " · сейчас Duskwire" : "")
+        : Rod = "aria" ? "Зона ловит падающие ноты, рыба — ближе к центру зоны."
+        : Rod = "dusk" ? "Зона тёмная, рыба белая."
+        : Rod = "toxic" ? "Рыба бывает фиолетовой — узнаю весь перелив."
+        : Rod = "chasm" ? "Зона красная, рыба тёмно-красная."
         : "Обычная подсечка: зона держится на рыбе."
+}
+; выбор удочки в окне
+SetRod(k) {
+    global Rod, DuskMode
+    Rod := k, DuskMode := false
+    if (k != "auto")
+        SetAriaMode(k = "aria")
+    IniWrite(k, INI, "Rod", "Name")
+    UpdateAriaHint()
+    try AddLog("Удочка: " RODS[RodIdx()])
 }
 
 ; «⚙ Настройки»: показать/спрятать правую колонку (окно 900 ↔ 460 px)
@@ -747,8 +779,6 @@ CastRead(g) {
 ; включить/выключить режим нот из кода (тумблер в окне тоже переключается, высота захвата меняется)
 SetAriaMode(on) {
     global AriaMode
-    if (TgVal(TgAria) != (on ? 1 : 0))
-        FlipToggle(TgAria)
     if (AriaMode != (on ? 1 : 0))
         AriaMode := on ? 1 : 0                ; захват нужной высоты пересоздаст CapInit на следующем кадре
     UpdateAriaHint()
@@ -1015,7 +1045,7 @@ FishLoop() {
             }
             ; режим удочки выбирается сам: 2 пустых заброса подряд — пробуем другой режим (обычная ↔ Aria),
             ; ещё 2 — возвращаем прежний (дело не в режиме: Shake, навигация «\», место), 6 — стоп
-            if (failRow = 2 || failRow = 4) {
+            if (Rod = "auto" && (failRow = 2 || failRow = 4)) {
                 AddLog(failRow = 2
                     ? (AriaMode ? "Режим нот Pinion's Aria, но мини-игру не узнаю 2 заброса — пробую обычный режим"
                         : "Мини-игру не узнаю 2 заброса — пробую режим нот Pinion's Aria")
@@ -1027,7 +1057,7 @@ FishLoop() {
                 shot := A_ScriptDir "\stop_" FormatTime(, "dd.MM_HH-mm-ss") ".png"
                 try AddLog(SaveScreen(shot) ? "Снимок экрана: " shot : "Снимок экрана не сохранился")
                 StopRun("Стоп: " failRow " забросов подряд без мини-игры. Проверь удочку, навигацию «\» "
-                    . "и режим нот Aria", C_BAD)
+                    . "и выбор удочки", C_BAD)
                 break
             }
             Click
@@ -1609,7 +1639,7 @@ Lum(p) => ((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)
 
 ; {fx: центр рыбы или "", bar: [левый, правый] или 0}
 Sense() {
-    global LastFx, LastFxMiss, DuskMode
+    global LastFx, LastFxMiss, DuskMode, DuskSeen, DuskStd, FishColor, BarColor
     if AriaMode
         return SenseAria()
     CapInit()
@@ -1617,10 +1647,35 @@ Sense() {
         , "ptr", Cap.scr, "int", BX, "int", BY, "uint", 0xCC0020)
         return {fx: "", bar: 0}
     mid := Cap.h // 2
+    ; Duskwire ищем первым: на его кадрах обычные цвета дают ложное (белая рыба = «зона» 12–15 px,
+    ; подобранные с фона цвета) — живая игра 30.11: «рыбы» по 50–240 с и «на рыбе 0%»
+    if (Rod = "dusk")
+        return SenseDusk(mid, true) || {fx: "", bar: 0}
+    if (Rod = "auto" && (d := SenseDusk(mid, DuskMode))) {
+        if !DuskMode {
+            DuskMode := true
+            try AddLog("Удочка Duskwire: зона тёмная, рыба белая — веду по ним")
+            try UpdateAriaHint()
+            if (FishColor != FISH_STD || BarColor != BAR_STD) {
+                FishColor := FISH_STD, BarColor := BAR_STD     ; подобранное на этом фоне — мусор
+                try SaveSettings()
+                try AddLog("Подобранные цвета сброшены на стандартные")
+            }
+        }
+        DuskSeen := A_TickCount, DuskStd := 0
+        return d
+    }
+    ; режим держится, пока не появится настоящая обычная мини-игра (зона стандартного цвета ≥ 40 px,
+    ; сплошная, и тёмная рыба — 30 кадров подряд) или Duskwire не видно минуту
     if DuskMode {
-        d := SenseDusk(mid, true)
-        if d
-            return d
+        b := FindBar(mid, BAR_STD)
+        f := b && b[3] >= 0.85 && b[2] - b[1] >= 40 ? FindFish(mid, FISH_STD, (b[1] + b[2]) / 2) : ""
+        DuskStd := f != "" ? DuskStd + 1 : 0
+        if (DuskStd < 30 && A_TickCount - DuskSeen < 60000)
+            return {fx: "", bar: 0}
+        DuskMode := false, DuskStd := 0
+        try AddLog("Duskwire больше не видно — обычный режим")
+        try UpdateAriaHint()
     }
     ; сначала стандартные цвета игры, потом подобранные/выбранные: неудачный подбор не перебьёт стандарт
     bar := FindBar(mid, BAR_STD)
@@ -1630,6 +1685,8 @@ Sense() {
     fx := FindFish(mid, FISH_STD, ref)
     ; Chasm Stalker: рыба 127–128,53–54,53–54 — подобранный цвет может быть 0x803535, не ровно FISH_CHASM
     chasmCol := Near(FishColor, FISH_CHASM, 6)
+    if (fx = "" && Rod = "toxic")
+        fx := FindFish(mid, FISH_BLEND, ref)
     global ChasmFish := false
     ; подобранный цвет лежит на переливе Toxic Spire — ищем сразу весь перелив, а не один его оттенок
     ; (иначе цвет «уезжает» и подбирается заново раз в секунду: 61 раз за 2,5 мин 30.11)
@@ -1643,15 +1700,6 @@ Sense() {
         rb := FindBarRed(mid)
         if (rb && (!bar || rb[2] - rb[1] > bar[2] - bar[1]))
             bar := rb
-    }
-    if (fx = "" || !bar) && (d := SenseDusk(mid, false)) {
-        DuskMode := true
-        try AddLog("Удочка Duskwire: зона тёмная, рыба белая — веду по ним")
-        return d
-    }
-    if (DuskMode && fx != "" && bar) {
-        DuskMode := false
-        try AddLog("Обычная мини-игра — режим Duskwire выключен")
     }
     if (fx = "")
         LastFxMiss++
@@ -2607,11 +2655,8 @@ ApplySettings() {
     EquipKey := Trim(EdEquip.Value)
     AutoTuneOn := TgVal(TgAuto)
     CastPower := Clamp(SlPower.Value, 10, 100, CastPower)
-    global AriaMode
-    if (AriaMode != TgVal(TgAria))
-        AriaMode := TgVal(TgAria)       ; захват нужной высоты пересоздаст CapInit на следующем кадре.
-        ; Не CapFree() здесь: 30.11 клик по тумблеру во время «Теста» освободил снимок, который тест
-        ; ещё читал (SenseAria) → «Invalid memory read/write» и макрос упал
+    ; режим нот меняет SetAriaMode (выбор удочки). Не CapFree() там: 30.11 клик по тумблеру во время
+    ; «Теста» освободил снимок, который тест ещё читал (SenseAria) → «Invalid memory read/write»
     t := []
     for s in StrSplit(EdTargets.Value, ",", " `t")
         if (s != "")
