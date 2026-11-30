@@ -683,7 +683,7 @@ SetAriaMode(on) {
     if (TgVal(TgAria) != (on ? 1 : 0))
         FlipToggle(TgAria)
     if (AriaMode != (on ? 1 : 0))
-        AriaMode := on ? 1 : 0, CapFree()
+        AriaMode := on ? 1 : 0                ; захват нужной высоты пересоздаст CapInit на следующем кадре
     UpdateAriaHint()
     IniWrite(AriaMode, INI, "Rod", "Aria")
 }
@@ -861,18 +861,28 @@ FishLoop() {
         ; этим нажатием смоталась) — сразу бросаем ещё раз, а не ждём мини-игру 30 с (живая проверка 24.11)
         castOk := false, barKnown := false
         Loop 3 {
+            if (!WinActive(ROBLOX) && !WaitRoblox())      ; клик заброса — только в Roblox
+                break
             MouseMove(A_ScreenWidth // 2, A_ScreenHeight // 3, 0)
             Sleep 50
             Click "Down"
             ; шкалу ищем с 250 мс (появляется ~350 мс); нашли — читаем заливку каждый кадр и отпускаем
             ; по правилу Perfect (или на CastPower %), не нашли к CastHoldMs — отпускаем по времени, как раньше
             tc := A_TickCount, seen := false, cg := 0, st := {prev: "", tRise: ""}, how := "по времени", lastR := ""
+            cgT := 0, cgFill := false, falseBars := 0
             while (A_TickCount - tc < 2600) {
                 el := A_TickCount - tc
-                if (!cg && el >= 250 && el < CastHoldMs)
-                    cg := CastLocate(), seen := seen || cg != 0
+                if (!cg && el >= 250 && el < CastHoldMs && falseBars < 2)
+                    cg := CastLocate(), seen := seen || cg != 0, cgT := A_TickCount, cgFill := false
                 if cg {
                     lastR := CastRead(cg)
+                    cgFill := cgFill || (lastR != "" && lastR > 0.02)
+                    ; живая проверка 30.11 (фиолетовая локация): «шкалой» оказалось что-то из сцены — заливка
+                    ; всё время 0, кнопку держали 2,6 с. Нет заливки 350 мс — не шкала, ищем ещё раз / по времени
+                    if (!cgFill && A_TickCount - cgT > 350) {
+                        cg := 0, lastR := "", falseBars++
+                        continue
+                    }
                     if CastRelease(st, el, lastR, CastPower / 100) {
                         how := "по шкале"
                         break
@@ -907,6 +917,8 @@ FishLoop() {
                 break
             }
             trackFrames += AriaMode && AriaTrack
+            if (!WinActive(ROBLOX) && !WaitRoblox())    ; Enter — только в Roblox (не в чужое окно)
+                break
             Send "{Enter}"
             Sleep ShakeIntervalMs
         }
@@ -998,6 +1010,12 @@ Reel() {
     firstBar := 0, wStart := [], baseW := 0, reson := false, resCnt := 0, resSince := 0, resMs := 0, resTimes := 0, loopPrev := t0, jd := ""
     streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false
     while Running {
+        ; Roblox потерял фокус (вышло другое окно) — отпустить мышь и ждать: иначе клики уйдут в чужое окно
+        if !WinActive(ROBLOX) {
+            ReleaseMouse()
+            if !WaitRoblox()
+                break
+        }
         now := QpcMs()
         sn := Sense(), fx := sn.fx, bar := sn.bar
         if (fx = "") {
@@ -1272,6 +1290,8 @@ NowMs() => TestNow != "" ? TestNow : QpcMs()
 ; каждый второй пиксель и без вызовов функций на пиксель: захват экрана и так занимает 12–17 мс на кадр
 ; (замер 23.11), первый вариант с Px() на каждый пиксель опускал рыбалку до 32–39 кадров/с
 AriaRuns(y, kind, gap) {
+    if (!Cap || y < 0 || y >= Cap.h)                ; снимок другой высоты (режим только что переключили)
+        return []
     w := Cap.w, out := [], a := -1, b := -1000, base := Cap.bits + y * w * 4, x := 0
     while (x < w) {
         p := NumGet(base, x * 4, "uint"), r := (p >> 16) & 0xFF, g := (p >> 8) & 0xFF, bl := p & 0xFF
@@ -2430,7 +2450,9 @@ ApplySettings() {
     CastPower := Clamp(SlPower.Value, 10, 100, CastPower)
     global AriaMode
     if (AriaMode != TgVal(TgAria))
-        AriaMode := TgVal(TgAria), CapFree()     ; другая высота захвата
+        AriaMode := TgVal(TgAria)       ; захват нужной высоты пересоздаст CapInit на следующем кадре.
+        ; Не CapFree() здесь: 30.11 клик по тумблеру во время «Теста» освободил снимок, который тест
+        ; ещё читал (SenseAria) → «Invalid memory read/write» и макрос упал
     t := []
     for s in StrSplit(EdTargets.Value, ",", " `t")
         if (s != "")
