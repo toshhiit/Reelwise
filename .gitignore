@@ -8,3 +8,5 @@ dist/
 *.new
 __pycache__/
 tools/sim/phys.json
+
+docs/design-v1/*.zip

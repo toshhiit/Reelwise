@@ -1,0 +1,18 @@
+{
+  "text/bg": 14.02,
+  "text/field": 12.02,
+  "text/selected": 10.71,
+  "text/hover": 10.2,
+  "secondary/bg": 9.9,
+  "secondary/field": 8.49,
+  "secondary/selected": 7.56,
+  "secondary/hover": 7.2,
+  "muted/bg": 6.98,
+  "muted/field": 5.99,
+  "muted/selected": 5.33,
+  "muted/hover": 5.08,
+  "on_accent/accent": 7.51,
+  "on_accent/keycap_primary": 5.91,
+  "warning/bg": 9.0,
+  "error/bg": 7.81
+}

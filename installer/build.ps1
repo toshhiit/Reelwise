@@ -13,7 +13,7 @@ New-Item -ItemType Directory -Force $pay, "$pay\Lib", "$pay\assets", $dist | Out
 Copy-Item "$root\Reelwise.exe", "$root\Reelwise.ahk", "$root\README.txt" $pay
 Copy-Item "$root\installer\uninstall.ahk" $pay
 Copy-Item "$root\Lib\OCR.ahk", "$root\Lib\AutoHotkey-license.txt" "$pay\Lib"
-Copy-Item "$root\assets\reelwise.ico", "$root\assets\logo44.png", "$root\assets\logo96.png", "$root\assets\switch_on.png", "$root\assets\switch_off.png" "$pay\assets"
+Copy-Item "$root\assets\reelwise.ico", "$root\assets\logo44.png", "$root\assets\logo96.png", "$root\assets\switch_on.png", "$root\assets\switch_off.png", "$root\assets\logo36.png", "$root\assets\sw36_on.png", "$root\assets\sw36_off.png" "$pay\assets"
 Compress-Archive -Path "$pay\*" -DestinationPath "$stage\payload.zip" -Force
 # тот же набор файлов — для самообновления (файл релиза на GitHub)
 Copy-Item "$stage\payload.zip" (Join-Path $dist 'Reelwise-update.zip') -Force

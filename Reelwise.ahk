@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.4"
+global APP_NAME := "Reelwise", APP_VER := "2.2.5"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -46,9 +46,10 @@ for i, a in A_Args {
 Ld(sec, key, def) => IniRead(INI, sec, key, def)
 
 ; ---------- тема: тёмно-графитовая + мягкая бирюза (спокойнее для глаз, чем чёрный с розовым) ----------
-global C_BG := "161B22", C_FIELD := "212833", C_LINE := "2E3744", C_TXT := "DCE3EA", C_MUTED := "8B96A5"
-global C_ACC := "5CC8B8", C_ACC_HI := "7FD8CB", C_ACC_DIM := "4A9E93", C_HOVER := "2A3340"
-global C_WARN := "E3B36A", C_BAD := "E07A7A"
+global C_BG := "161B22", C_FIELD := "212833", C_LINE := "2E3744", C_TXT := "E2E8EF", C_MUTED := "99A6B5"
+global C_SEC := "BBC5D1", C_SEL := "26313D", C_ON_ACC := "102A29", C_KEYCAP := "49B2A3"
+global C_ACC := "5CC8B8", C_ACC_HI := "70D2C3", C_ACC_DIM := "4A9E93", C_HOVER := "2A3442"
+global C_WARN := "E3B36A", C_BAD := "E79A9A"
 
 ; =============================== НАСТРОЙКИ: РЫБАЛКА ===============================
 global BX := Integer(Ld("Bar", "X", Round(A_ScreenWidth * 0.29)))
@@ -184,15 +185,16 @@ if QuitAfter
 ;                                   ОКНО
 ; ============================================================================
 BuildGui() {
-    global G, StatusTxt, StatsTxt, BtnStart, BtnTest, TabFish, TabApp, LogBox, FooterTxt, BtnGear, ColLine
+    global G, StatusTxt, StatusDot, StatsTxt, BtnStart, BtnTest, TabFish, TabApp, TabIndF, TabIndA, LogBox, FooterTxt, BtnGear, ColLine
     global PrevFish, PrevBar, SeeTxt, RegionTxt, DdRod, AriaHint
     global EdCast, EdKp, EdKd, EdShake, EdAfter, EdLag, EdEquip, TgAuto, SlPower, PowerTxt
     global ATextTxt, AMutTxt, AInfoTxt, ACoordTxt, EdTargets, EdDelay1, EdDelay2, EdMax, TgKey1
     global TgTop, TgHints, TgHide, TgUpd, BuildCol
 
-    ; Слева — главное: вкладки, статус, Старт/Тест, режим нот, что видит макрос, журнал.
-    ; Справа — настройки; «⚙ Настройки» прячет правую колонку, и окно становится узким.
-    L := 20, CW := 410, R := 470, RW := 410, R2 := 680
+    ; Дизайн v1 (docs/design-v1, 30.11): колонки по 450 px, поля 20 px, сетка 4 px. Координаты — клиентская область.
+    ; Слева — главное: вкладки, статус, Старт/Тест, удочка, что видит макрос, журнал.
+    ; Справа — настройки; «Настройки» прячет правую колонку, и окно становится узким.
+    L := 20, CW := 410, R := 470, RW := 410, R2 := 682
     G := Gui((OnTop ? "+AlwaysOnTop " : "") "-MaximizeBox -DPIScale", APP_NAME)
     G.BackColor := C_BG
     G.MarginX := 20, G.MarginY := 16
@@ -201,126 +203,144 @@ BuildGui() {
 
     ; ===================== левая колонка =====================
     BuildCol := "L"
-    logo := A_ScriptDir "\assets\logo44.png"
+    logo := A_ScriptDir "\assets\logo36.png"
     if FileExist(logo)
-        G.Add("Picture", "x" L " y14 w44 h44", logo)
-    G.SetFont("s18 bold c" C_TXT, "Segoe UI Semibold")
-    G.Add("Text", "x76 y12 w220 h32 BackgroundTrans", APP_NAME)
+        G.Add("Picture", "x" L " y20 w36 h36", logo)
+    G.SetFont("s16 norm c" C_TXT, "Segoe UI Semibold")
+    G.Add("Text", "x68 y14 w220 h28 BackgroundTrans", APP_NAME)
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    G.Add("Text", "x78 y42 w220 h18 BackgroundTrans", "для Fisch  ·  v" APP_VER)
-    G.SetFont("s10 bold", "Segoe UI")
-    BtnGear := MkBtn(L + CW - 132, 18, 132, 36, "⚙  Настройки", (*) => ToggleSettings(), "ghost")
+    G.Add("Text", "x68 y42 w220 h18 BackgroundTrans", "для Fisch · v" APP_VER)
+    G.SetFont("s10 norm", "Segoe UI Semibold")
+    BtnGear := MkBtn(310, 20, 120, 32, "Настройки", (*) => ToggleSettings(), "ghost")
 
-    TabFish := MkBtn(L, 74, 201, 36, "Рыбалка", (*) => ShowTab("fish"), "tab")
-    TabApp := MkBtn(L + 209, 74, 201, 36, "Оценка", (*) => ShowTab("appraise"), "tab")
+    ; вкладки: выбранная — подложка полей и бирюзовая линия 2 px под ней (линия отдельно, не поверх кнопки)
+    TabFish := MkBtn(L, 76, 202, 34, "Рыбалка", (*) => ShowTab("fish"), "tab")
+    TabApp := MkBtn(228, 76, 202, 34, "Оценка", (*) => ShowTab("appraise"), "tab")
+    TabIndF := G.Add("Text", "x" (L + 12) " y110 w178 h2 Background" C_ACC, "")
+    TabIndA := G.Add("Text", "x240 y110 w178 h2 Background" C_ACC, "")
 
-    G.SetFont("s12 bold", "Segoe UI")
-    StatusTxt := G.Add("Text", "x" L " y124 w" CW " h24 BackgroundTrans", "")
+    StatusDot := G.Add("Text", "x" L " y140 w6 h6 Background" C_MUTED, "")
+    RoundCorners(StatusDot, 6)
+    G.SetFont("s12 norm c" C_TXT, "Segoe UI Semibold")
+    StatusTxt := G.Add("Text", "x36 y128 w394 h28 +0x200 BackgroundTrans", "")
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    StatsTxt := G.Add("Text", "x" L " y150 w" CW " h18 BackgroundTrans", "")
-    G.SetFont("s11 bold", "Segoe UI")
-    BtnStart := MkBtn(L, 176, 270, 46, "▶   Старт   F6", (*) => ToggleRun(), "main")
-    BtnTest := MkBtn(L + 280, 176, CW - 280, 46, "Тест   F3", (*) => (CurTab = "fish" ? ToggleTest() : ATest()), "ghost")
+    StatsTxt := G.Add("Text", "x" L " y164 w" CW " h16 BackgroundTrans", "")
+    G.SetFont("s10 norm", "Segoe UI Semibold")
+    BtnStart := MkBtn(L, 192, 278, 48, "Старт", (*) => ToggleRun(), "main", "F6")
+    BtnTest := MkBtn(310, 192, 120, 48, "Тест", (*) => (CurTab = "fish" ? ToggleTest() : ATest()), "ghost", "F3")
 
     T := "fish"
     G.SetFont("s10 norm c" C_TXT, "Segoe UI")
-    Add(T, "Text", "x" L " y238 w80 h26 +0x200 BackgroundTrans", "Удочка")
-    DdRod := Add(T, "DropDownList", "x" (L + 80) " y237 w" (CW - 80) " R8 Choose" RodIdx() " Background" C_FIELD, RODS)
+    Add(T, "Text", "x" L " y260 w64 h32 +0x200 BackgroundTrans", "Удочка")
+    DdRod := Add(T, "DropDownList", "x96 y260 w334 R8 Choose" RodIdx() " Background" C_FIELD, RODS)
     DdRod.OnEvent("Change", (*) => SetRod(ROD_KEYS[DdRod.Value]))
     try DllCall("uxtheme\SetWindowTheme", "ptr", DdRod.Hwnd, "str", "DarkMode_CFD", "ptr", 0)   ; тёмный список (Win 10/11)
+    try SendMessage(0x153, -1, 24, DdRod)            ; CB_SETITEMHEIGHT: высота закрытого списка ~32 px
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    AriaHint := Add(T, "Text", "x" L " y264 w" CW " h18 BackgroundTrans", "")
+    AriaHint := Add(T, "Text", "x" L " y300 w" CW " h16 BackgroundTrans", "")
     UpdateAriaHint()
-    Hdr(T, "ЧТО ВИДИТ МАКРОС", L, 292, CW)
-    G.SetFont("s10 norm", "Consolas")
-    PrevFish := Add(T, "Text", "x" L " y318 w" CW " h18 BackgroundTrans c" C_ACC, "")
-    PrevBar := Add(T, "Text", "x" L " y336 w" CW " h18 BackgroundTrans c" C_MUTED, "")
+    Hdr(T, "Что видит макрос", L, 324, CW, false)
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    SeeTxt := Add(T, "Text", "x" L " y358 w" CW " h18 BackgroundTrans", "Нажми «Тест» во время мини-игры подсечки.")
+    Add(T, "Text", "x" L " y348 w56 h16 BackgroundTrans", "Рыба")
+    Add(T, "Text", "x" L " y372 w56 h16 BackgroundTrans", "Полоса")
+    ; полоски — по три куска встык (фон | метка | фон), без наложения элементов друг на друга
+    PrevFish := PrevStrip(T, 352, C_ACC), PrevBar := PrevStrip(T, 376, C_SEC)
+    G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
+    SeeTxt := Add(T, "Text", "x" L " y396 w" CW " h16 BackgroundTrans", "Нет данных · F3 во время мини-игры")
     UpdatePreview("", 0)
 
     T := "appraise"
-    Hdr(T, "ЧТО ПРОЧИТАНО", L, 238, CW)
-    G.SetFont("s9 norm c" C_TXT, "Segoe UI")
-    ATextTxt := Add(T, "Text", "x" L " y264 w" CW " h36 BackgroundTrans", "—")
-    G.SetFont("s13 bold c" C_ACC, "Segoe UI")
-    AMutTxt := Add(T, "Text", "x" L " y304 w" CW " h26 BackgroundTrans", "Мутация: —")
+    Hdr(T, "Что прочитано", L, 260, CW, false)
+    G.SetFont("s10 norm c" C_TXT, "Segoe UI")
+    ATextTxt := Add(T, "Text", "x" L " y292 w" CW " h36 +0x200 Background" C_FIELD, "   —")
+    RoundCorners(ATextTxt, 8)
+    G.SetFont("s16 norm c" C_TXT, "Segoe UI Semibold")
+    AMutTxt := Add(T, "Text", "x" L " y344 w" CW " h32 BackgroundTrans", "Мутация: —")
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    AInfoTxt := Add(T, "Text", "x" L " y334 w" CW " h18 BackgroundTrans", "")
+    AInfoTxt := Add(T, "Text", "x" L " y388 w" CW " h20 BackgroundTrans", "")
 
-    Hdr("", "ЖУРНАЛ", L, 386, CW)
+    Hdr("", "Журнал", L, 428, CW, false)
     G.SetFont("s9 norm", "Segoe UI")
-    LogBox := G.Add("ListBox", "x" L " y412 w" CW " h124 0x100 -E0x200 Background" C_FIELD " c" C_TXT)
-    RoundCorners(LogBox, 10)
-    G.SetFont("s8 norm c" C_MUTED, "Segoe UI")
-    FooterTxt := G.Add("Text", "x" L " y546 w" CW " h18 BackgroundTrans", "")
+    ; время и сообщение — колонками через табуляцию (LBS_USETABSTOPS)
+    LogBox := G.Add("ListBox", "x" L " y456 w" CW " h80 0x100 0x80 -E0x200 Background" C_FIELD " c" C_SEC)
+    try SendMessage(0x1A0, 0, 20, LogBox)            ; LB_SETITEMHEIGHT: строка 20 px
+    stops := Buffer(8), NumPut("int", 6, stops, 0), NumPut("int", 44, stops, 4)
+    SendMessage(0x192, 2, stops.Ptr, LogBox)         ; LB_SETTABSTOPS (диалоговые единицы)
+    RoundCorners(LogBox, 8)
+    G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
+    FooterTxt := G.Add("Text", "x" L " y548 w" CW " h16 BackgroundTrans", "")
 
     ; ===================== правая колонка (настройки) =====================
     BuildCol := "R"
-    ColLine := Add("common", "Text", "x450 y18 w1 h546 Background" C_LINE, "")
+    ColLine := Add("common", "Text", "x450 y20 w1 h540 Background" C_LINE, "")
 
     T := "fish"
-    Hdr(T, "ПОЛОСА МИНИ-ИГРЫ", R, 18, RW)
-    G.SetFont("s10 bold", "Segoe UI")
-    Push(T, MkBtn(R, 44, 200, 34, "Выделить полосу", (*) => SelectRegion(), "ghost"))
-    Push(T, MkBtn(R2, 44, 200, 34, "Как по умолчанию", (*) => DefaultRegion(), "ghost"))
+    Hdr(T, "Полоса мини-игры", R, 20, RW)
+    G.SetFont("s10 norm", "Segoe UI Semibold")
+    Push(T, MkBtn(R, 60, 198, 32, "Выделить полосу", (*) => SelectRegion(), "ghost"))
+    Push(T, MkBtn(R2, 60, 198, 32, "По умолчанию", (*) => DefaultRegion(), "ghost"))
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    RegionTxt := Add(T, "Text", "x" R " y86 w" RW " h18 BackgroundTrans", "")
+    RegionTxt := Add(T, "Text", "x" R " y104 w" RW " h16 BackgroundTrans", "")
+    Add(T, "Text", "x" R " y124 w" RW " h16 BackgroundTrans", "Цвета подбираются автоматически")
 
-    Hdr(T, "ПАРАМЕТРЫ", R, 116, RW)
-    EdCast := Field(T, R, 142, "Сила заброса, мс", CastHoldMs)
-    EdAfter := Field(T, R2, 142, "Пауза после улова", AfterCatchMs)
-    EdKp := Field(T, R, 178, "Жёсткость (1–10)", Stiffness)
-    EdKd := Field(T, R2, 178, "Гашение (0–10)", Smooth)
-    EdShake := Field(T, R, 214, "Ждать Shake, сек", ShakeTimeoutMs // 1000)
-    EdLag := Field(T, R2, 214, "Задержка игры, мс", GameLagMs)
-    EdEquip := Field(T, R, 250, "Слот удочки", EquipKey, false)
-    TgAuto := MkToggle(T, R2, 251, 200, "Автоподстройка", AutoTuneOn, (*) => ApplySettings())
+    Hdr(T, "Параметры", R, 148, RW)
+    EdCast := Field(T, R, 188, "Заброс, мс", CastHoldMs)
+    EdAfter := Field(T, R2, 188, "После улова, мс", AfterCatchMs)
+    EdKp := Field(T, R, 228, "Жёсткость (1–10)", Stiffness)
+    EdKd := Field(T, R2, 228, "Гашение (0–10)", Smooth)
+    EdShake := Field(T, R, 268, "Ждать Shake, с", ShakeTimeoutMs // 1000)
+    EdLag := Field(T, R2, 268, "Задержка игры, мс", GameLagMs)
+    EdEquip := Field(T, R, 308, "Слот удочки", EquipKey, false)
+    TgAuto := MkToggle(T, R2, 308, 198, "Автоподстройка", AutoTuneOn, (*) => ApplySettings(), 32)
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    Add(T, "Text", "x" R " y290 w" RW " h34 BackgroundTrans"
-        , "Shake жмётся клавишей Enter — включи в игре навигацию по интерфейсу (клавиша \). "
-        . "Слот удочки пустой — удочка уже в руке.")
+    Add(T, "Text", "x" R " y360 w" RW " h16 BackgroundTrans", "Shake: Enter; навигация в игре — клавиша \.")
+    Add(T, "Text", "x" R " y380 w" RW " h16 BackgroundTrans", "Пустой слот — удочка уже в руке")
     ; сила заброса: макрос смотрит на шкалу и отпускает на нужной доле; 100% = Perfect
-    G.SetFont("s10 norm c" C_TXT, "Segoe UI")
-    PowerTxt := Add(T, "Text", "x" R " y334 w" RW " h20 BackgroundTrans", "")
-    SlPower := Add(T, "Slider", "x" (R - 4) " y356 w" (RW + 8) " h30 Range10-100 TickInterval10 Line5 Page10 NoTicks Background" C_BG, CastPower)
+    G.SetFont("s10 norm c" C_TXT, "Segoe UI Semibold")
+    Add(T, "Text", "x" R " y412 w200 h20 BackgroundTrans", "Сила заброса")
+    G.SetFont("s9 norm c" C_SEC, "Segoe UI")
+    PowerTxt := Add(T, "Text", "x680 y412 w200 h20 Right BackgroundTrans", "")
+    SlPower := Add(T, "Slider", "x" (R - 4) " y434 w" (RW + 8) " h24 Range10-100 TickInterval10 Line5 Page10 NoTicks Background" C_BG, CastPower)
     SlPower.OnEvent("Change", (*) => (ApplySettings(), UpdatePowerTxt()))
     UpdatePowerTxt()
 
     T := "appraise"
-    Hdr(T, "НАСТРОЙКА", R, 18, RW)
-    G.SetFont("s10 bold", "Segoe UI")
-    Push(T, MkBtn(R, 44, 200, 34, "Точка клика   F1", (*) => AHint("click"), "ghost"))
-    Push(T, MkBtn(R2, 44, 200, 34, "Область текста   F2", (*) => AHint("region"), "ghost"))
-    Push(T, MkBtn(R, 86, 200, 34, "Как по умолчанию   F5", (*) => ADefaultRegion(), "ghost"))
-    Push(T, MkBtn(R2, 86, 200, 34, "Показать рамки   F4", (*) => AToggleFrames(), "ghost"))
+    Hdr(T, "Область оценки", R, 20, RW)
+    G.SetFont("s10 norm", "Segoe UI Semibold")
+    Push(T, MkBtn(R, 60, 198, 32, "Точка клика  F1", (*) => AHint("click"), "ghost"))
+    Push(T, MkBtn(R2, 60, 198, 32, "Область текста  F2", (*) => AHint("region"), "ghost"))
+    Push(T, MkBtn(R, 104, 198, 32, "По умолчанию  F5", (*) => ADefaultRegion(), "ghost"))
+    Push(T, MkBtn(R2, 104, 198, 32, "Показать рамки  F4", (*) => AToggleFrames(), "ghost"))
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    ACoordTxt := Add(T, "Text", "x" R " y128 w" RW " h18 BackgroundTrans", "")
-    Add(T, "Text", "x" R " y148 w" RW " h34 BackgroundTrans"
-        , "Точка — кнопка «Can you appraise it again?». Область — текст «Mutation Changed»: "
-        . "F2 в левом-верхнем и F2 в правом-нижнем углу.")
-    Hdr(T, "ПАРАМЕТРЫ", R, 190, RW)
+    ACoordTxt := Add(T, "Text", "x" R " y148 w" RW " h16 BackgroundTrans", "")
+    Add(T, "Text", "x" R " y168 w" RW " h16 BackgroundTrans", "F2: левый верхний → правый нижний угол «Mutation Changed»")
+    Hdr(T, "Параметры", R, 204, RW)
+    G.SetFont("s9 norm c" C_TXT, "Segoe UI")
+    Add(T, "Text", "x" R " y244 w" RW " h16 BackgroundTrans", "Искать мутации через запятую")
     G.SetFont("s10 norm c" C_TXT, "Segoe UI")
-    Add(T, "Text", "x" R " y216 w" RW " h20 BackgroundTrans", "Искать мутации (через запятую)")
-    EdTargets := Add(T, "Edit", "x" R " y238 w" RW " h28 -E0x200 Background" C_FIELD " c" C_TXT, JoinArr(Targets, ", "))
+    EdTargets := Add(T, "Edit", "x" R " y268 w" RW " h32 Multi -WantReturn -VScroll -E0x200 Background" C_FIELD " c" C_TXT, JoinArr(Targets, ", "))
+    PadEdit(EdTargets, 12)
     RoundCorners(EdTargets, 8)
     EdTargets.OnEvent("Change", (*) => ApplySettings())
-    EdDelay1 := Field(T, R, 276, "Пауза после клика", DelayAfterClick)
-    EdDelay2 := Field(T, R2, 276, "Пауза между, мс", DelayBetween)
-    EdMax := Field(T, R, 312, "Лимит попыток", MaxAttempts)
-    TgKey1 := MkToggle(T, R2, 313, 200, "Жать 1 вместо клика", UseKey1, (*) => ApplySettings())
+    EdDelay1 := Field(T, R, 320, "Пауза после клика", DelayAfterClick)
+    EdDelay2 := Field(T, R2, 320, "Пауза между, мс", DelayBetween)
+    EdMax := Field(T, R, 360, "Лимит попыток", MaxAttempts)
+    TgKey1 := MkToggle(T, R2, 360, 198, "Жать 1 вместо клика", UseKey1, (*) => ApplySettings(), 32)
+    G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
+    Add(T, "Text", "x" R " y408 w" RW " h16 BackgroundTrans", "Паузы указаны в миллисекундах")
 
     T := "common"
-    Hdr(T, "ОКНО", R, 438, RW)
-    TgHide := MkToggle(T, R, 464, 200, "Прятать после старта", HideOnStart, (*) => ApplySettings())
-    TgTop := MkToggle(T, R2, 464, 200, "Поверх игры", OnTop, (*) => ApplySettings())
-    TgHints := MkToggle(T, R, 500, 200, "Подсказки в игре", GameHints, (*) => ApplySettings())
-    TgUpd := MkToggle(T, R2, 500, 200, "Обновляться сам", AutoUpdate, (*) => ApplySettings())
+    Hdr(T, "Окно", R, 472, RW)
+    TgHide := MkToggle(T, R, 508, 198, "Прятать после старта", HideOnStart, (*) => ApplySettings())
+    TgTop := MkToggle(T, R2, 508, 198, "Поверх игры", OnTop, (*) => ApplySettings())
+    TgHints := MkToggle(T, R, 540, 198, "Подсказки в игре", GameHints, (*) => ApplySettings())
+    TgUpd := MkToggle(T, R2, 540, 198, "Автообновление", AutoUpdate, (*) => ApplySettings())
     BuildCol := "L"
 
     UpdateCalibInfo(), UpdateACoords()
     pos := (WinX != "" && WinY != "") ? "x" Max(0, Min(Integer(WinX), A_ScreenWidth - 460)) " y" Max(0, Min(Integer(WinY), A_ScreenHeight - 600)) " " : ""
-    G.Show(pos "w" (ShowSettings ? 900 : 450) " h574")
+    G.Show(pos "w" (ShowSettings ? 900 : 450) " h570")
+    BtnLabel(BtnStart, "Старт"), BtnLabel(BtnTest, "Тест")     ; плашки F6/F3 — по ширине текста (после Show)
     SetAppIcon()
     ; тёмный заголовок окна и бирюзовая рамка (Windows 10/11; цвет в DWM — 0x00BBGGRR)
     DllCall("dwmapi\DwmSetWindowAttribute", "ptr", G.Hwnd, "int", 20, "int*", 1, "int", 4)
@@ -328,6 +348,54 @@ BuildGui() {
     DllCall("dwmapi\DwmSetWindowAttribute", "ptr", G.Hwnd, "int", 35, "int*", 0x221B16, "int", 4)
     DllCall("dwmapi\DwmSetWindowAttribute", "ptr", G.Hwnd, "int", 33, "int*", 2, "int", 4)   ; скруглённые углы окна (Win 11)
     LogBox.Focus()                                   ; чтобы поле ввода не было выделено при старте
+    Repaint()
+}
+; перерисовать окно целиком: после показа/скрытия элементов и плашек F6/F3 оставались следы старой отрисовки
+Repaint() => DllCall("RedrawWindow", "ptr", G.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0485)
+; полоска «что видит макрос» 346×8 из трёх кусков: фон | метка | фон
+PrevStrip(tab, y, col) {
+    a := Add(tab, "Text", "x84 y" y " w346 h8 Background" C_FIELD, "")
+    m := Add(tab, "Text", "x430 y" y " w0 h8 Background" col, "")
+    b := Add(tab, "Text", "x430 y" y " w0 h8 Background" C_FIELD, "")
+    return {a: a, m: m, b: b, y: y}
+}
+SetStrip(s, l, r) {                                  ; метка от l до r (0…346), l = -1 — пусто
+    if (l < 0)
+        l := 346, r := 346
+    l := Max(0, Min(346, Round(l))), r := Max(l, Min(346, Round(r)))
+    s.a.Move(84, s.y, l, 8), s.m.Move(84 + l, s.y, r - l, 8), s.b.Move(84 + r, s.y, 346 - r, 8)
+}
+; поле ввода с отступами (многострочное без переноса: так можно задать отступ и выровнять текст по середине)
+PadEdit(e, padX) {
+    e.GetPos(, , &w, &h)
+    rc := Buffer(16), NumPut("int", padX, "int", (h - 20) // 2, "int", w - padX, "int", h, rc)
+    SendMessage(0xB3, 0, rc.Ptr, e)                  ; EM_SETRECT
+}
+; ширина текста шрифтом элемента, px
+TextW(ctl, s) {
+    hdc := DllCall("GetDC", "ptr", ctl.Hwnd, "ptr")
+    old := DllCall("SelectObject", "ptr", hdc, "ptr", SendMessage(0x31, 0, 0, ctl), "ptr")   ; WM_GETFONT
+    sz := Buffer(8, 0)
+    DllCall("GetTextExtentPoint32W", "ptr", hdc, "str", s, "int", StrLen(s), "ptr", sz)
+    DllCall("SelectObject", "ptr", hdc, "ptr", old), DllCall("ReleaseDC", "ptr", ctl.Hwnd, "ptr", hdc)
+    return NumGet(sz, 0, "int")
+}
+; подпись кнопки с плашкой клавиши: «слово  [F6]» по центру кнопки (разрыв 12 px, плашка 28×22)
+BtnLabel(btn, word) {
+    b := Btns[btn.Hwnd]
+    if !b.kids.Length {
+        btn.Text := word
+        return
+    }
+    k := b.kids[1], sp := Max(1, TextW(btn, " ")), n := Ceil(40 / sp)
+    pad := ""
+    loop n
+        pad .= " "
+    btn.Text := word pad
+    btn.GetPos(&bx, &by, &bw, &bh)
+    tw := TextW(btn, word)
+    k.Move(bx + (bw - tw - n * sp) // 2 + tw + 12, by + (bh - 22) // 2)
+    k.Redraw()
 }
 
 UpdateAriaHint() {
@@ -355,6 +423,7 @@ ToggleSettings() {
     ShowSettings := !ShowSettings
     ShowTab(CurTab)
     G.Show("NA w" (ShowSettings ? 900 : 450))
+    Repaint()
     try IniWrite(ShowSettings, INI, "Window", "ShowSettings")
 }
 
@@ -398,10 +467,11 @@ Push(tab, c) {
         RightCtl[c.Hwnd] := true
     return c
 }
-Hdr(tab, title, x, y, w) {
-    G.SetFont("s8 bold c" C_ACC, "Segoe UI")
-    Add(tab, "Text", "x" x " y" y " w" w " h16 BackgroundTrans", title)
-    Add(tab, "Text", "x" x " y" (y + 18) " w" w " h1 Background" C_LINE, "")
+Hdr(tab, title, x, y, w, line := true) {
+    G.SetFont("s10 norm c" C_SEC, "Segoe UI Semibold")
+    Add(tab, "Text", "x" x " y" y " w" w " h20 BackgroundTrans", title)
+    if line
+        Add(tab, "Text", "x" x " y" (y + 28) " w" w " h1 Background" C_LINE, "")
 }
 ; скруглить углы элемента (регион окна элемента; фон под ним — фон окна)
 RoundCorners(c, r) {
@@ -411,43 +481,57 @@ RoundCorners(c, r) {
 }
 ; подпись + поле ввода (числовое по умолчанию)
 Field(tab, x, y, label, value, numeric := true) {
+    G.SetFont("s9 norm c" C_TXT, "Segoe UI")
+    Add(tab, "Text", "x" x " y" y " w126 h32 +0x200 BackgroundTrans", label)
     G.SetFont("s10 norm c" C_TXT, "Segoe UI")
-    Add(tab, "Text", "x" x " y" (y + 4) " w140 h20 BackgroundTrans", label)
-    G.SetFont("s10 norm c" C_TXT, "Segoe UI")
-    e := Add(tab, "Edit", "x" (x + 141) " y" y " w64 h28 Center -E0x200 " (numeric ? "Number " : "Limit1 ")
+    e := Add(tab, "Edit", "x" (x + 134) " y" y " w64 h32 Multi -WantReturn -VScroll Right -E0x200 " (numeric ? "Number " : "Limit1 ")
         . "Background" C_FIELD " c" C_TXT, value)
+    PadEdit(e, 8)
     RoundCorners(e, 8)
     e.OnEvent("Change", (*) => ApplySettings())
     return e
 }
 ; плоская кнопка со скруглёнными углами: main — акцентная, ghost — тёмная, tab — вкладка
-MkBtn(x, y, w, h, label, fn, kind) {
-    bg := kind = "main" ? C_ACC : C_FIELD
-    fg := kind = "main" ? C_BG : kind = "tab" ? C_MUTED : C_TXT
+MkBtn(x, y, w, h, label, fn, kind, key := "") {
+    bg := kind = "main" ? C_ACC : kind = "tab" ? C_BG : C_FIELD
+    fg := kind = "main" ? C_ON_ACC : kind = "tab" ? C_MUTED : C_TXT
     hov := kind = "main" ? C_ACC_HI : C_HOVER
     c := G.Add("Text", Format("x{} y{} w{} h{} Center +0x200 Background{} c{}", x, y, w, h, bg, fg), label)
     c.OnEvent("Click", fn)
     RoundCorners(c, 12)
-    Btns[c.Hwnd] := {ctl: c, bg: bg, hov: hov, fg: fg}
+    b := {ctl: c, bg: bg, hov: hov, fg: fg, kids: []}
+    Btns[c.Hwnd] := b
+    if (key != "") {
+        c.Opt("+0x4000000")                          ; WS_CLIPSIBLINGS: кнопка не закрашивает плашку
+        G.SetFont("s9 norm c" (kind = "main" ? C_ON_ACC : C_TXT), "Segoe UI Semibold")
+        k := G.Add("Text", Format("x{} y{} w28 h22 Center +0x200 Background{}", x + w - 40, y + (h - 22) // 2
+            , kind = "main" ? C_KEYCAP : C_LINE), key)
+        RoundCorners(k, 8)
+        k.OnEvent("Click", fn)
+        DllCall("SetWindowPos", "ptr", k.Hwnd, "ptr", 0, "int", 0, "int", 0, "int", 0, "int", 0, "uint", 0x13)   ; наверх
+        b.kids.Push(k), Btns[k.Hwnd] := b
+    }
     return c
 }
 SetBtnColors(c, bg, fg, hov) {
     b := Btns[c.Hwnd]
     b.bg := bg, b.fg := fg, b.hov := hov
     c.Opt("+Background" bg " c" fg), c.Redraw()
+    for k in b.kids
+        k.Redraw()
 }
 ; переключатель: подпись слева, тумблер справа (картинки assets\switch_on/off.png); клик по любому
-MkToggle(tab, x, y, w, label, val, fn) {
-    G.SetFont("s10 norm c" C_TXT, "Segoe UI")
-    lbl := Add(tab, "Text", Format("x{} y{} w{} h24 +0x200 BackgroundTrans", x, y, w - 52), label)
-    pic := Add(tab, "Picture", Format("x{} y{} w44 h24", x + w - 44, y), SwitchImg(val))
+MkToggle(tab, x, y, w, label, val, fn, h := 20) {
+    G.SetFont("s9 norm c" C_TXT, "Segoe UI")
+    lbl := Add(tab, "Text", Format("x{} y{} w{} h{} +0x200 BackgroundTrans", x, y, w - 44, h), label)
+    pic := Add(tab, "Picture", Format("x{} y{} w36 h20", x + w - 36, y + (h - 20) // 2), SwitchImg(val))
     t := {lbl: lbl, pic: pic, val: val ? 1 : 0}
     Toggles[lbl.Hwnd] := t, Toggles[pic.Hwnd] := t
     lbl.OnEvent("Click", (*) => (FlipToggle(lbl), fn()))
     pic.OnEvent("Click", (*) => (FlipToggle(lbl), fn()))
     return lbl
 }
-SwitchImg(on) => A_ScriptDir "\assets\switch_" (on ? "on" : "off") ".png"
+SwitchImg(on) => A_ScriptDir "\assets\sw36_" (on ? "on" : "off") ".png"
 FlipToggle(c) {
     t := Toggles[c.Hwnd]
     t.val := !t.val
@@ -734,7 +818,7 @@ CastStat(how, r) {
 }
 
 UpdatePowerTxt() {
-    PowerTxt.Text := "Сила заброса: " CastPower "%" (CastPower >= 100 ? " — Perfect" : "")
+    PowerTxt.Text := CastPower "%" (CastPower >= 100 ? " · Perfect" : "")
 }
 
 ; снимок прямоугольника экрана в буфер BGRA (буферы кэшируются по размеру) -> адрес пикселей или 0
@@ -792,14 +876,19 @@ HoverTick() {
     try MouseGetPos(, , &win, &hw, 2)
     catch
         return
-    if (cur && cur != hw && Btns.Has(cur)) {
+    ; плашка F6/F3 — часть своей кнопки: наведение на неё подсвечивает кнопку
+    nb := (hw && Btns.Has(hw) && win = G.Hwnd) ? Btns[hw] : 0
+    if (cur && (!nb || nb != Btns[cur])) {
         b := Btns[cur]
         try b.ctl.Opt("+Background" b.bg), b.ctl.Redraw()
+        for k in b.kids
+            try k.Redraw()
         cur := 0
     }
-    if (hw && hw != cur && Btns.Has(hw) && win = G.Hwnd) {
-        b := Btns[hw]
-        try b.ctl.Opt("+Background" b.hov), b.ctl.Redraw()
+    if (nb && !cur) {
+        try nb.ctl.Opt("+Background" nb.hov), nb.ctl.Redraw()
+        for k in nb.kids
+            try k.Redraw()
         cur := hw
     }
 }
@@ -816,15 +905,17 @@ ShowTab(tab) {
     for name, list in TabCtl
         for c in list
             c.Visible := (name = CurTab || name = "common") && (ShowSettings || !RightCtl.Has(c.Hwnd))
-    SetBtnColors(TabFish, CurTab = "fish" ? C_ACC : C_FIELD, CurTab = "fish" ? C_BG : C_MUTED, CurTab = "fish" ? C_ACC_HI : C_HOVER)
-    SetBtnColors(TabApp, CurTab = "appraise" ? C_ACC : C_FIELD, CurTab = "appraise" ? C_BG : C_MUTED, CurTab = "appraise" ? C_ACC_HI : C_HOVER)
-    SetBtnColors(BtnGear, ShowSettings ? C_HOVER : C_FIELD, ShowSettings ? C_ACC : C_TXT, C_HOVER)
+    SetBtnColors(TabFish, CurTab = "fish" ? C_FIELD : C_BG, CurTab = "fish" ? C_TXT : C_MUTED, C_HOVER)
+    SetBtnColors(TabApp, CurTab = "appraise" ? C_FIELD : C_BG, CurTab = "appraise" ? C_TXT : C_MUTED, C_HOVER)
+    TabIndF.Visible := CurTab = "fish", TabIndA.Visible := CurTab = "appraise"
+    SetBtnColors(BtnGear, ShowSettings ? C_SEL : C_FIELD, C_TXT, C_HOVER)
     FooterTxt.Text := CurTab = "fish"
         ? "F6 старт / пауза   ·   F3 тест   ·   F8 выход"
         : "F6 старт   ·   F1 точка   ·   F2 область   ·   F3 тест   ·   F8 выход"
     if !Running
         SetState(CurTab = "fish" ? "Готов к рыбалке" : "Готов к оценке", C_MUTED)
     UpdateStats()
+    Repaint()
     try IniWrite(CurTab, INI, "Window", "Tab")
 }
 
@@ -851,7 +942,7 @@ ToggleRun() {
         RunMs += A_TickCount - RunStart
         ReleaseMouse()
         SetTimer(UpdateStats, 0)
-        BtnStart.Text := "▶   Старт   F6"
+        BtnLabel(BtnStart, "Старт")
         SetState("Пауза", C_WARN)
         AddLog("Пауза")
         SessionSummary()
@@ -874,7 +965,7 @@ ToggleRun() {
     RunMode := CurTab
     Running := true, RunStart := A_TickCount, ErrCount := 0
     SessionStart()
-    BtnStart.Text := "❚❚   Пауза   F6"
+    BtnLabel(BtnStart, "Пауза")
     SetState(RunMode = "fish" ? "Рыбачу…" : "Оцениваю…", C_ACC)
     AddLog(RunMode = "fish" ? "Старт: рыбалка" : "Старт: оценка, ищу " JoinArr(Targets, ", "))
     if HideOnStart
@@ -916,7 +1007,7 @@ StopRun(msg, color) {
     Running := false
     ReleaseMouse()
     SetTimer(UpdateStats, 0)
-    BtnStart.Text := "▶   Старт   F6"
+    BtnLabel(BtnStart, "Старт")
     SetState(msg, color)
     AddLog(msg)
     SessionSummary()
@@ -2097,13 +2188,13 @@ ToggleTest() {
         return
     Testing := !Testing
     if Testing {
-        BtnTest.Text := "■   СТОП"
+        BtnLabel(BtnTest, "Стоп")
         SetState("Тест: открой мини-игру — видит ли макрос рыбу и полоску", C_ACC)
         ShowFrame(-1)
         SetTimer(TestTick, 60)
     } else {
         SetTimer(TestTick, 0)
-        BtnTest.Text := "ТЕСТ   F3"
+        BtnLabel(BtnTest, "Тест")
         ShowFrame(0)
         UpdatePreview("", 0)
         SetState("Готов к рыбалке", C_MUTED)
@@ -2112,7 +2203,7 @@ ToggleTest() {
 TestTick() {
     sn := Sense(), fx := sn.fx, bar := sn.bar
     UpdatePreview(fx, bar)
-    SeeTxt.Text := "Рыба: " (fx != "" ? "вижу ✓" : "не вижу ✗") "     Полоска: " (bar ? "вижу ✓" : "не вижу ✗")
+    SeeTxt.Text := "Рыба: " (fx != "" ? "вижу" : "не вижу") " · Полоса: " (bar ? "вижу" : "не вижу")
         . "`n" ((fx != "" && bar) ? "Всё в порядке — можно запускать." : "Если «не вижу» — выдели полосу или возьми цвет заново.")
 }
 DefaultRegion() {
@@ -2190,23 +2281,13 @@ PickColor(which) {
     AddLog("Цвет " (which = "fish" ? "рыбы" : "полоски") ": " c)
 }
 UpdateCalibInfo() {
-    RegionTxt.Text := "Полоса: x " BX ", y " BY ", " BW "×" BH "  ·  цвета подбираются сами"
+    RegionTxt.Text := "x " BX " · y " BY " · " BW " × " BH " px"
 }
 ; текстовая картинка полосы: ▼ — рыба, █ — полоска
 UpdatePreview(fx, bar) {
-    n := PREVIEW_CHARS
-    a := bar ? PrevCol(bar[1], n) : 0, b := bar ? PrevCol(bar[2], n) : -1
-    line := ""
-    loop n
-        line .= (A_Index >= a && A_Index <= b) ? "█" : "─"
-    fishLine := ""
-    if (fx != "") {
-        loop PrevCol(fx, n) - 1
-            fishLine .= " "
-        fishLine .= "▼"
-    }
-    PrevFish.Text := fishLine
-    PrevBar.Text := line
+    k := 346 / Max(1, BW)
+    SetStrip(PrevBar, bar ? (bar[1] - BX) * k : -1, bar ? (bar[2] - BX) * k : -1)
+    SetStrip(PrevFish, fx != "" ? (fx - BX) * k - 2 : -1, fx != "" ? (fx - BX) * k + 2 : -1)
 }
 PrevCol(x, n) => Max(1, Min(n, Round((x - BX) / BW * (n - 1)) + 1))
 
@@ -2277,10 +2358,11 @@ DoClick() {
 }
 
 ShowReading(res) {
-    ATextTxt.Text := res.text != "" ? StrReplace(res.text, " | ", "  ·  ") : "—"
+    ATextTxt.Text := "   " (res.text != "" ? StrReplace(res.text, " | ", "  ·  ") : "—")
     m := res.mutation = "" ? "—" : res.mutation = "removed" ? "мутация снята" : res.mutation
     AMutTxt.Text := "Мутация: " m
-    AInfoTxt.Text := "Попыток: " Attempts "   ·   ищу: " JoinArr(Targets, ", ")
+    AInfoTxt.Text := "Попыток: " Attempts " · ищу: " JoinArr(Targets, ", ")
+    AMutTxt.SetFont("c" (m != "—" && FindTarget(res) != "" ? C_ACC : C_TXT))
 }
 
 ATest() {
@@ -2363,8 +2445,8 @@ AShowFrames(ms) {
 }
 
 UpdateACoords() {
-    ACoordTxt.Text := "Точка клика: " ClickX ", " ClickY "    ·    область: " RX "," RY "  " RW "×" RH
-    AInfoTxt.Text := "Попыток: " Attempts "   ·   ищу: " JoinArr(Targets, ", ")
+    ACoordTxt.Text := "Точка: " ClickX ", " ClickY " · текст: " RX ", " RY " · " RW " × " RH
+    AInfoTxt.Text := "Попыток: " Attempts " · ищу: " JoinArr(Targets, ", ")
 }
 
 ; --- чтение уведомления «Mutation Changed → …» ---
@@ -2697,8 +2779,9 @@ ReleaseMouse() {
 }
 
 SetState(msg, color) {
-    StatusTxt.SetFont("c" color)
+    StatusTxt.SetFont("c" (color = C_BAD || color = C_WARN ? color : C_TXT))
     StatusTxt.Text := msg
+    try StatusDot.Opt("+Background" color), StatusDot.Redraw()
     if GameHints && (Running || Testing) && WinActive(ROBLOX)
         ToolTip(APP_NAME ": " msg "`n(F6 — пауза)", 10, 10)
     else
@@ -2736,14 +2819,14 @@ UpdateStats() {
     s := Integer(ms // 1000)
     t := Format("{:02}:{:02}:{:02}", s // 3600, Mod(s // 60, 60), Mod(s, 60))
     if (CurTab = "fish") {
-        perH := s >= 60 ? Round(Reels * 3600 / s) : "—"
-        StatsTxt.Text := "Забросов " Casts "   ·   рыб " Reels "   ·   пусто " Fails "   ·   время " t "   ·   в час " perH
+        perH := s >= 60 ? Round(Reels * 3600 / s) : 0
+        StatsTxt.Text := "Забросы " Casts " · Рыбы " Reels " · Пусто " Fails " · " t " · " perH "/ч"
     } else
-        StatsTxt.Text := "Попыток " Attempts "   ·   найдено " Found "   ·   время " t
+        StatsTxt.Text := "Попытки " Attempts " · Найдено " Found " · Время " t
 }
 
 AddLog(msg) {
-    LogBox.Add([FormatTime(, "HH:mm:ss") "   " msg])
+    LogBox.Add(["`t" FormatTime(, "HH:mm:ss") "`t" msg])
     try FileAppend(FormatTime(, "dd.MM HH:mm:ss") "   " msg "`n", A_ScriptDir "\macro_log.txt", "UTF-8")
     cnt := SendMessage(0x18B, 0, 0, LogBox)        ; LB_GETCOUNT
     if (cnt > 300)

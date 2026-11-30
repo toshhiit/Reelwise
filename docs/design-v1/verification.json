@@ -1,0 +1,15 @@
+{
+  "sizes": [
+    "450x570",
+    "900x570"
+  ],
+  "tabs": [
+    "fish",
+    "appraise"
+  ],
+  "text_fits": true,
+  "main_column_stable": true,
+  "fish_fields": 7,
+  "appraise_fields": 3,
+  "measured_text_count": 151
+}
