@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.6"
+global APP_NAME := "Reelwise", APP_VER := "2.2.7"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -137,6 +137,7 @@ global FISH_STD := 0x434B5B, BAR_STD := 0xF1F1F1
 ; рыба Chasm Stalker — тёмно-красная «таблетка» ровно 127,53,53 (стрелки на зоне 104–118,43–50 — дальше FishVar)
 global FISH_CHASM := 0x7F3535, ChasmFish := false
 global DuskSeen := 0, DuskStd := 0
+global DuskW := 0, DuskWKey := "", DuskShots := 0  ; ширина целой зоны Duskwire (узнаётся сама), снимки обрывков
 global DuskMode := false                          ; Duskwire: зона тёмная, рыба белая — см. SenseDusk
 global FISH_BLEND := -1                            ; «серый→фиолетовый» Toxic Spire Rod — см. NearFish
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
@@ -1812,9 +1813,19 @@ Sense() {
 ; в режиме (keep) зона без рыбы тоже годится — рыба на миг пропадает под украшениями
 SenseDusk(mid, keep) {
     global LastFx, LastFxMiss
+    global DuskShots
     z := FindBarDusk(mid)
     if !z
         return 0
+    ; обрывок зоны — сохранить кадр (до 40 за запуск), чтобы потом понять, откуда они берутся
+    if (!z[4] && DuskW && !TestMode && DuskShots < 40) {
+        dir := A_ScriptDir "\dusk_frames"
+        if !DuskShots++ {
+            try DirCreate(dir)
+            try AddLog("Зона Duskwire видна обрывком — достраиваю по ширине " DuskW " px; кадры сохраняю в dusk_frames (до 40)")
+        }
+        try SaveCap(dir "\" FormatTime(, "HHmmss") "_" A_MSec "_" z[1] "-" z[2] ".png")
+    }
     ref := (LastFx != "" && LastFxMiss < 18) ? LastFx : (z[1] + z[2]) / 2
     fx := FindFish(mid, 0xFFFFFF, ref)
     if (fx = "") {
@@ -1826,17 +1837,24 @@ SenseDusk(mid, keep) {
     return {fx: fx = "" ? "" : BX + fx, bar: [BX + z[1], BX + z[2]]}
 }
 ; серая (R≈G≈B) тёмная полоса ≥ 30 px, которая слева направо только темнеет: от ≥ 0x18 выше конца до ≤ 0x0C;
-; светлые куски до 14 px внутри (рыба, её сглаженные края) пропускаются. Края, закрытые рыбой,
-; достраиваются по наклону перехода (левый край зоны ~0x36, правый 0x00), не дальше 20 px
+; светлые куски до 14 px внутри (рыба, её сглаженные края) пропускаются.
+; Целая зона (от 0x30+ до 0x00, не упирается в рыбу) берётся как есть и даёт ширину DuskW. Обрывок (живая игра
+; 30.11: в первые ~0,5 с движения зона видна кусками по 40–48 px, рыба «вне зоны» — макрос жал не туда)
+; достраивается: по яркости первой точки видно, где она в зоне (таблица перехода с кадра владельца), ширина — DuskW
 FindBarDusk(row) {
-    w := Cap.w, best := 0, l := -1, r := -1, sv := 0, pv := 0, gap := 0, lb := -99
+    global DuskW, DuskWKey
+    if (DuskWKey != BX "_" BW)
+        DuskW := 0, DuskWKey := BX "_" BW
+    w := Cap.w, best := 0, l := -1, r := -1, sv := 0, pv := 0, gap := 0, lb := -99, lw := -99, sb := false
     loop w + 1 {
         x := A_Index - 1
         if (x < w) {
             p := Px(x, row), cr := (p >> 16) & 0xFF, cg := (p >> 8) & 0xFF, cb := p & 0xFF
             dark := Max(cr, cg, cb) - Min(cr, cg, cb) <= 4 && cg <= 0x40
+            if (cg >= 0xC0)
+                lw := x                            ; белое — рыба (светлая рамка зоны 0x59 не в счёт)
         } else
-            dark := false
+            dark := false, cg := 0
         if (l >= 0 && dark && x - lb <= 3 && cg <= pv + 12) {   ; сглаженный край рыбы (0x06, 0x0E) — не в счёт
             gap := 0
             continue
@@ -1846,20 +1864,60 @@ FindBarDusk(row) {
             continue
         }
         if (l >= 0 && !dark && x < w && gap < 14 && cg > 0x40) {   ; светлое внутри — рыба
+            if (r - l < 4 && !gap) {               ; перед рыбой 1–3 px дорожки — это не зона, начать заново за рыбой
+                l := -1
+                continue
+            }
             gap++, lb := x
             continue
         }
         if (l >= 0 && r - l >= 30 && sv - pv >= 0x18 && pv <= 0x0C && sv <= 0x48) {
-            k := (sv - pv) / (r - l)
-            zl := l - Min(20, Max(0, (0x36 - sv) / k)), zr := r + Min(20, Max(0, pv / k))
-            if (!best || zr - zl > best[2] - best[1])
-                best := [Max(0, Round(zl)), Min(w - 1, Round(zr)), 1.0]
+            eb := x - lw <= 4 || (x < w && cg >= 0xC0)          ; упёрлась в рыбу справа
+            whole := sv >= 0x30 && pv <= 0x02 && !sb && !eb
+            if (whole && r - l >= 40 && r - l <= w * 0.6)
+                DuskW := DuskW ? Round(0.8 * DuskW + 0.2 * (r - l)) : r - l
+            if whole
+                zl := l, zr := r
+            else if (DuskW && sv >= 0x08)
+                zl := l - DuskOff(sv) * DuskW / 76, zr := zl + DuskW
+            else if (DuskW && pv <= 0x02)
+                zr := r + (eb ? 6 : 0), zl := zr - DuskW
+            else {
+                k := (sv - pv) / (r - l)
+                zl := l - Min(20, Max(0, (0x36 - sv) / k)), zr := r + Min(20, Max(0, pv / k))
+            }
+            c := [Max(0, Round(zl)), Min(w - 1, Round(zr)), 1.0, whole]
+            if (!best || (whole && !best[4]) || (whole = best[4] && zr - zl > best[2] - best[1]))
+                best := c
         }
         l := -1, gap := 0
         if dark
-            l := x, r := x, sv := cg, pv := cg
+            l := x, r := x, sv := cg, pv := cg, sb := x - lw <= 4    ; началась сразу за рыбой
     }
     return best
+}
+; где в зоне Duskwire точка такой яркости: px от левого края при ширине 76 (кадр владельца 30.11, строка 108)
+DuskOff(v) {
+    static DV := [0x36, 0x2E, 0x2C, 0x2A, 0x28, 0x26, 0x24, 0x22, 0x20, 0x1F, 0x1D, 0x1B, 0x19, 0x17, 0x15, 0x14
+        , 0x13, 0x12, 0x11, 0x10, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08]
+    static DO := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15.5, 17.5, 19, 20.5, 22, 23, 24.5, 26, 27.5, 29, 30.5, 32, 33]
+    if (v >= DV[1])
+        return 0
+    loop DV.Length - 1
+        if (v >= DV[A_Index + 1])
+            return DO[A_Index] + (DO[A_Index + 1] - DO[A_Index]) * (DV[A_Index] - v) / (DV[A_Index] - DV[A_Index + 1])
+    return DO[DO.Length]
+}
+; кадр полосы (снимок Cap) в PNG — для разбора обрывков зоны Duskwire
+SaveCap(path) {
+    DllCall("LoadLibrary", "str", "gdiplus", "ptr")
+    si := Buffer(24, 0), NumPut("uint", 1, si), tok := 0, bmp := 0
+    DllCall("gdiplus\GdiplusStartup", "ptr*", &tok, "ptr", si, "ptr", 0)
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", Cap.w, "int", Cap.h, "int", Cap.w * 4, "int", 0x22009, "ptr", Cap.bits, "ptr*", &bmp)
+    clsid := Buffer(16), DllCall("ole32\CLSIDFromString", "wstr", "{557CF406-1A04-11D3-9A73-0000F81EF32E}", "ptr", clsid)
+    r := DllCall("gdiplus\GdipSaveImageToFile", "ptr", bmp, "wstr", path, "ptr", clsid, "ptr", 0)
+    DllCall("gdiplus\GdipDisposeImage", "ptr", bmp), DllCall("gdiplus\GdiplusShutdown", "ptr", tok)
+    return r = 0
 }
 
 ; самый длинный отрезок цвета полоски (дырки до 40 px — иконка рыбы); «на всю строку» = фон
