@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.8"
+global APP_NAME := "Reelwise", APP_VER := "2.2.10"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -137,6 +137,7 @@ global FISH_STD := 0x434B5B, BAR_STD := 0xF1F1F1
 ; рыба Chasm Stalker — тёмно-красная «таблетка» ровно 127,53,53 (стрелки на зоне 104–118,43–50 — дальше FishVar)
 global FISH_CHASM := 0x7F3535, ChasmFish := false
 global DuskSeen := 0, DuskStd := 0
+global DuskRow := -1                              ; строка снимка, где зона Duskwire была в прошлый раз
 global DuskW := 0, DuskWKey := "", DuskShots := 0, DuskLost := 0  ; ширина целой зоны Duskwire (узнаётся сама), снимки обрывков
 global DuskMode := false                          ; Duskwire: зона тёмная, рыба белая — см. SenseDusk
 global FISH_BLEND := -1                            ; «серый→фиолетовый» Toxic Spire Rod — см. NearFish
@@ -1678,7 +1679,7 @@ ResetNotes() {
 ; --- зрение рыбалки: один захват полосы за шаг, поиск в памяти ---
 CapInit() {
     global Cap
-    h := BH + (AriaMode ? AriaTop : 0)
+    h := BH + (AriaMode ? AriaTop : 0) + 2 * DuskPad()
     if Cap && Cap.w = BW && Cap.h = h
         return
     CapFree()
@@ -1741,7 +1742,7 @@ Sense() {
         return SenseAria()
     CapInit()
     if !DllCall("BitBlt", "ptr", Cap.mdc, "int", 0, "int", 0, "int", Cap.w, "int", Cap.h
-        , "ptr", Cap.scr, "int", BX, "int", BY, "uint", 0xCC0020)
+        , "ptr", Cap.scr, "int", BX, "int", BY - DuskPad(), "uint", 0xCC0020)
         return {fx: "", bar: 0}
     mid := Cap.h // 2
     ; Duskwire ищем первым: на его кадрах обычные цвета дают ложное (белая рыба = «зона» 12–15 px,
@@ -1812,9 +1813,33 @@ Sense() {
 ; Duskwire (кадр владельца 30.11): зона непрозрачная серая, слева направо темнеет 0x363636 → 0x000000,
 ; рыба — белая линия 0xFFFFFF. Включается сам, когда обычные цвета не видны, а такая пара видна;
 ; в режиме (keep) зона без рыбы тоже годится — рыба на миг пропадает под украшениями
+; Duskwire: полоса прыгает вверх-вниз (кадры dusk_frames 30.11: дорожка то в строках 0–22 области, то ниже на ~30 px),
+; а одна средняя строка проходила по краю дорожки или мимо неё — зона «пропадала», макрос вёл вслепую.
+; Снимок на Duskwire выше и ниже области на DuskPad, зона ищется сначала на прошлой строке, потом ±3, ±6 … ±30
+DuskPad() => (Rod = "dusk" || DuskMode) && !AriaMode ? 32 : 0
 SenseDusk(mid, keep) {
-    global LastFx, LastFxMiss, DuskShots
-    z := FindBarDusk(mid)
+    global LastFx, LastFxMiss, DuskShots, DuskRow
+    r0 := (DuskRow >= 2 && DuskRow < Cap.h - 2) ? DuskRow : mid
+    z := 0, zr := r0
+    loop 21 {
+        i := A_Index - 1, y := r0 + (Mod(i, 2) ? -1 : 1) * ((i + 1) // 2) * 3
+        if (y < 2 || y > Cap.h - 3)
+            continue
+        if !(c := FindBarDusk(y))
+            continue
+        c2 := y + 3 <= Cap.h - 3 ? FindBarDusk(y + 3) : 0
+        if (!c2 || Abs(c2[1] - c[1]) > 6)
+            c2 := y - 3 >= 2 ? FindBarDusk(y - 3) : 0
+        if (!c2 || Abs(c2[1] - c[1]) > 6)
+            continue
+        if (!z || (c[4] && !z[4]) || (c[5] && !z[5]))
+            z := c, zr := y
+        if c[4]                                    ; целая зона — дальше не ищем
+            break
+    }
+    if z
+        DuskRow := zr
+    mid := zr
     if !z {
         if !keep
             return 0
@@ -1871,7 +1896,7 @@ FindBarDusk(row) {
     global DuskW, DuskWKey
     if (DuskWKey != BX "_" BW)
         DuskW := 0, DuskWKey := BX "_" BW
-    w := Cap.w, best := 0, l := -1, r := -1, sv := 0, pv := 0, gap := 0, lb := -99, lw := -99, sb := false
+    w := Cap.w, best := 0, dim := 0, l := -1, r := -1, sv := 0, pv := 0, gap := 0, lb := -99, lw := -99, sb := false
     loop w + 1 {
         x := A_Index - 1
         if (x < w) {
@@ -1915,12 +1940,18 @@ FindBarDusk(row) {
             c := [Max(0, Round(zl)), Min(w - 1, Round(zr)), 1.0, whole, whole || (sv >= 0x30 && !sb)]   ; 5-е: левый край виден
             if (!best || (whole && !best[4]) || (whole = best[4] && zr - zl > best[2] - best[1]))
                 best := c
+        } else if (l >= 0 && !best && sv >= 0x0A && sv < 0x18 && pv <= 0x02 && r - l >= (DuskW ? DuskW * 0.8 : 50)
+            && r - l <= (DuskW ? DuskW * 1.15 : 120) && !sb) {
+            ; рыба далеко вне зоны — зона тускнеет ~втрое (кадры dusk_frames 30.11: 0x10 → 0x00 на всю ширину).
+            ; Левый край тусклой зоны — это и есть её начало (0x36 × 0,3 ≈ 0x10)
+            if (!dim || r - l > dim[2] - dim[1])
+                dim := [l, Min(w - 1, DuskW ? l + DuskW : r), 1.0, false, true]
         }
         l := -1, gap := 0
         if dark
             l := x, r := x, sv := cg, pv := cg, sb := x - lw <= 4    ; началась сразу за рыбой
     }
-    return best
+    return best ? best : dim
 }
 ; где в зоне Duskwire точка такой яркости: px от левого края при ширине 76 (кадр владельца 30.11, строка 108)
 DuskOff(v) {
