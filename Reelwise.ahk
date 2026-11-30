@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2"
+global APP_NAME := "Reelwise", APP_VER := "2.2.1"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -123,6 +123,7 @@ global FISH_CHASM := 0x7F3535, ChasmFish := false
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
 global WallL := "", WallR := "", WallKey := "", WallCL := 1e9, WallNL := 0, WallCR := -1e9, WallNR := 0
 global WALL_REST := 0.5
+global Decoys := [], DecoyKey := ""               ; места ложной «рыбы» (x в кадре полосы) — см. DecoyLearn
 global Sess := 0                                   ; итог текущего запуска — SessionStart/SessionSummary
 global CalibLeft := 0                              ; сколько рыб ещё калибровать (F10) — CalibrateNext
 global LastFx := "", LastFxMiss := 99, LearnF := [], LearnB := [], LearnP := [], LearnLast := 0
@@ -455,6 +456,70 @@ WallLearn(fx, bar, hist) {
         WallR := WallCR
     if (!known && WallL != "" && WallR != "")
         AddLog("Края дорожки найдены: " Round(WallL) "–" Round(WallR) " (зона больше не бьётся о стенки)")
+}
+
+; Ложная «рыба» — край дорожки того же цвета, что рыба. Ночь 30.11 (фиолетовая локация): подобранный
+; цвет рыбы «уехал» к фиолетовому, рыбой стал край дорожки (x≈1355), 12 рыб сорвались с «на рыбе» 1–15%.
+; Настоящая рыба не бывает за зоной, когда зона 600 мс стоит у стенки и макрос всё это время давит в её
+; сторону. Такое место запоминаем до смены области/режима и рыбой больше не считаем — тогда рыбы «нет»,
+; и цвет подбирается заново по линии внутри зоны. Проверка на 341 записанной рыбе: 0 срабатываний
+; на 299 хороших (на рыбе ≥80%), 36 из 42 плохих (<30%).
+DecoyLearn(fx, bar, hist, now, t0) {
+    global Decoys, DecoyKey
+    static buf := [], fishT := ""
+    if (t0 != fishT)
+        fishT := t0, buf := []
+    IsDecoy(0)                                       ; сброс при смене области/режима
+    buf.Push([now, fx, bar[1], bar[2]])
+    while (buf[1][1] < now - 600)
+        buf.RemoveAt(1)
+    n := hist.Length
+    if (n < 6 || buf.Length < 6 || buf[1][1] > now - 520)
+        return
+    zmin := 1e9, zmax := -1e9, fmin := 1e9, fmax := -1e9, outR := true, outL := true
+    for b in buf {
+        zmin := Min(zmin, b[3]), zmax := Max(zmax, b[3]), fmin := Min(fmin, b[2]), fmax := Max(fmax, b[2])
+        outR := outR && b[2] > b[4] + 2, outL := outL && b[2] < b[3] - 2
+    }
+    if (zmax - zmin > 2 || fmax - fmin > 3)
+        return
+    pr := 0
+    Loop 6
+        pr += hist[n - A_Index + 1][2]
+    if (!((pr = 6 && outR) || (pr = 0 && outL)) || IsDecoy(fx - BX))
+        return
+    Decoys.Push(fx - BX), buf := []
+    AddLog("Ложная «рыба» у края дорожки (x " Round(fx) ") — больше её рыбой не считаю")
+}
+IsDecoy(x) {
+    global Decoys, DecoyKey
+    k := BX "_" BW "_" AriaMode
+    if (k != DecoyKey)
+        DecoyKey := k, Decoys := []
+    for d in Decoys
+        if (Abs(x - d) <= 5)
+            return true
+    return false
+}
+
+; снимок всего экрана в PNG (GDI+) — чтобы потом увидеть, что мешало
+SaveScreen(path) {
+    w := A_ScreenWidth, h := A_ScreenHeight
+    sdc := DllCall("GetDC", "ptr", 0, "ptr"), mdc := DllCall("CreateCompatibleDC", "ptr", sdc, "ptr")
+    hb := DllCall("CreateCompatibleBitmap", "ptr", sdc, "int", w, "int", h, "ptr")
+    old := DllCall("SelectObject", "ptr", mdc, "ptr", hb, "ptr")
+    DllCall("BitBlt", "ptr", mdc, "int", 0, "int", 0, "int", w, "int", h, "ptr", sdc, "int", 0, "int", 0, "uint", 0xCC0020)
+    DllCall("SelectObject", "ptr", mdc, "ptr", old)
+    DllCall("DeleteDC", "ptr", mdc), DllCall("ReleaseDC", "ptr", 0, "ptr", sdc)
+    DllCall("LoadLibrary", "str", "gdiplus", "ptr")
+    si := Buffer(24, 0), NumPut("uint", 1, si), tok := 0, bmp := 0
+    DllCall("gdiplus\GdiplusStartup", "ptr*", &tok, "ptr", si, "ptr", 0)
+    DllCall("gdiplus\GdipCreateBitmapFromHBITMAP", "ptr", hb, "ptr", 0, "ptr*", &bmp)
+    clsid := Buffer(16), DllCall("ole32\CLSIDFromString", "wstr", "{557CF406-1A04-11D3-9A73-0000F81EF32E}", "ptr", clsid)
+    r := DllCall("gdiplus\GdipSaveImageToFile", "ptr", bmp, "wstr", path, "ptr", clsid, "ptr", 0)
+    DllCall("gdiplus\GdipDisposeImage", "ptr", bmp), DllCall("gdiplus\GdiplusShutdown", "ptr", tok)
+    DllCall("DeleteObject", "ptr", hb)
+    return r = 0 && FileExist(path) != ""
 }
 
 ; Калибровка для тренажёра (F10): у следующих 3 рыб первые 3 с полоской управляет не регулятор, а случайный
@@ -956,6 +1021,9 @@ FishLoop() {
                 SetAriaMode(!AriaMode)
             } else if (failRow >= 6) {
                 SoundBeep(900, 300), SoundBeep(700, 300)
+                ; ночь 30.11: стоп в 05:20, а что было на экране — не узнать. Теперь снимок экрана рядом с журналом
+                shot := A_ScriptDir "\stop_" FormatTime(, "dd.MM_HH-mm-ss") ".png"
+                try AddLog(SaveScreen(shot) ? "Снимок экрана: " shot : "Снимок экрана не сохранился")
                 StopRun("Стоп: " failRow " забросов подряд без мини-игры. Проверь удочку, навигацию «\» "
                     . "и режим нот Aria", C_BAD)
                 break
@@ -1008,7 +1076,7 @@ Reel() {
     frames := 0, onFish := 0, centered := 0, sumAbsE := 0, crossings := 0, lastSign := 0, lastHalf := 40
     ; Pinion's Aria: стартовая ширина зоны этой рыбы и Resonance (зона сжалась — рыба сама идёт за зоной)
     firstBar := 0, wStart := [], baseW := 0, reson := false, resCnt := 0, resSince := 0, resMs := 0, resTimes := 0, loopPrev := t0, jd := ""
-    streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false
+    streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false, zStart := "", zMoved := false
     while Running {
         ; Roblox потерял фокус (вышло другое окно) — отпустить мышь и ждать: иначе клики уйдут в чужое окно
         if !WinActive(ROBLOX) {
@@ -1054,7 +1122,13 @@ Reel() {
                 fv := 0.55 * fv + 0.45 * (fx - lastF) / dt
             }
             lastT := now, lastC := c, lastF := fx, lastHalf := half
-            WallLearn(fx, bar, hist)
+            ; первые ~2 с подсечки зона стоит по центру, что ни жми — это не стенка (ночь 30.11: ложная стенка 727)
+            if (zStart = "")
+                zStart := bar[1]
+            if (!zMoved && Abs(bar[1] - zStart) > 3)
+                zMoved := true
+            if zMoved
+                WallLearn(fx, bar, hist), DecoyLearn(fx, bar, hist, now, t0)
         }
         ; края дорожки (центр зоны не может выйти за lo..hi). Зона у стенки и «едет» в неё — на деле стоит
         lo := WallL != "" ? WallL + half : -1e9, hi := WallR != "" ? WallR - half : 1e9
@@ -1633,7 +1707,7 @@ FindFish(mid, col, ref) {
     return ""
 }
 FishCand(a, b, row, col, ref, &best, &bestD) {
-    if (b - a > 30 || a <= 1 || b >= Cap.w - 2)
+    if (b - a > 30 || a <= 1 || b >= Cap.w - 2 || IsDecoy((a + b) / 2))
         return
     c := (a + b) // 2, sup := 0, v := FishVar + 6
     for d in [-6, -3, 3, 6] {
@@ -1787,7 +1861,7 @@ FindFishLine(mid, bar) {
             c := (x + e) // 2, pc := Px(c, mid), ok := 0
             for d in [-6, -3, 3, 6]
                 ok += ColDiff(Px(c, Max(0, Min(h - 1, mid + d))), pc) <= 20
-            if (ok >= 3)
+            if (ok >= 3 && !IsDecoy(c))
                 return [pc, c]
         }
         x := e + 1
