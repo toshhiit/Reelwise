@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.12"
+global APP_NAME := "Reelwise", APP_VER := "2.2.13"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1050,7 +1050,7 @@ FishLoop() {
         ; заброс с проверкой: пока ЛКМ зажата, у персонажа должна появиться шкала силы заброса.
         ; Нет шкалы — удочка не закинута (клик ушёл в анимацию улова или удочка уже была в воде и
         ; этим нажатием смоталась) — сразу бросаем ещё раз, а не ждём мини-игру 30 с (живая проверка 24.11)
-        castOk := false, barKnown := false
+        castOk := false, barKnown := false, bite := false
         Loop 3 {
             if (!WinActive(ROBLOX) && !WaitRoblox())      ; клик заброса — только в Roblox
                 break
@@ -1092,8 +1092,22 @@ FishLoop() {
             }
             if !Running
                 break
+            ; шкалу не узнали, а удочка в воде и рыба клюнула сразу (живая игра 30.11, 23:06: макрос ещё ~7 с
+            ; «перебрасывал» поверх идущей мини-игры, зона ушла к стенке, рыба сорвалась) — сначала смотрим, не идёт ли она
+            t1 := A_TickCount
+            while (A_TickCount - t1 < 1200 && !bite) {
+                bite := ReelVisible()
+                if !bite
+                    Sleep 50
+            }
+            if bite
+                break
             AddLog("Заброс: шкала силы не появилась — удочка не закинута, бросаю ещё раз (" A_Index "/3)")
-            Sleep 1200
+        }
+        if bite {
+            AddLog("Поклёвка сразу после заброса — веду рыбу")
+            Casts++
+            continue                                   ; наверху цикла мини-игру увидят и поведут
         }
         if !castOk && Running
             AddLog("Заброс: шкалу так и не увидел — жду мини-игру как обычно")
