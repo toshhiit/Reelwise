@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.5"
+global APP_NAME := "Reelwise", APP_VER := "2.2.6"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1279,8 +1279,11 @@ Reel() {
         ; у края дорожки рыба чаще рвёт к центру — держим там небольшой запас
         dc := (BX + BW / 2) - fx
         off := 0
+        ; запас не больше 20% полузоны: у обычной зоны (~425 px) это те же 40 px, а у узкой Duskwire (76 px)
+        ; 27 px держали рыбу у самого края зоны («по центру» 51%, живая игра 30.11)
+        offMax := Min(CenterMaxPx, 0.2 * half)
         if (Abs(dc) > CenterDeadPx)
-            off := Max(-CenterMaxPx, Min(CenterMaxPx, CenterPull * (Abs(dc) - CenterDeadPx) * (dc > 0 ? 1 : -1)))
+            off := Max(-offMax, Min(offMax, CenterPull * (Abs(dc) - CenterDeadPx) * (dc > 0 ? 1 : -1)))
         tgt := fx + off + fv * GameLagMs, tv := fv
         hn := half
         if AriaMode {
