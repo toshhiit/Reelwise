@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.11"
+global APP_NAME := "Reelwise", APP_VER := "2.2.12"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1852,11 +1852,11 @@ SenseDusk(mid, keep) {
         i := A_Index - 1, y := r0 + (Mod(i, 2) ? -1 : 1) * ((i + 1) // 2) * 3
         if (y < 2 || y > Cap.h - 3)
             continue
-        if !(c := FindBarDusk(y))
+        if !(c := FindBarDusk(y, keep))
             continue
-        c2 := y + 3 <= Cap.h - 3 ? FindBarDusk(y + 3) : 0
+        c2 := y + 3 <= Cap.h - 3 ? FindBarDusk(y + 3, keep) : 0
         if (!c2 || Abs(c2[1] - c[1]) > 6)
-            c2 := y - 3 >= 2 ? FindBarDusk(y - 3) : 0
+            c2 := y - 3 >= 2 ? FindBarDusk(y - 3, keep) : 0
         if (!c2 || Abs(c2[1] - c[1]) > 6)
             continue
         if (!z || (c[4] && !z[4]) || (c[5] && !z[5]))
@@ -1925,26 +1925,29 @@ DuskLostShot(why) {
 ; Целая зона (от 0x30+ до 0x00, не упирается в рыбу) берётся как есть и даёт ширину DuskW. Обрывок (живая игра
 ; 30.11: в первые ~0,5 с движения зона видна кусками по 40–48 px, рыба «вне зоны» — макрос жал не туда)
 ; достраивается: по яркости первой точки видно, где она в зоне (таблица перехода с кадра владельца), ширина — DuskW
-FindBarDusk(row) {
+FindBarDusk(row, dim := true) {
     global DuskW, DuskWKey
     if (DuskWKey != BX "_" BW)
         DuskW := 0, DuskWKey := BX "_" BW
-    w := Cap.w, best := 0, dim := 0, l := -1, r := -1, sv := 0, pv := 0, gap := 0, lb := -99, lw := -99, sb := false
+    w := Cap.w, best := 0, dz := 0, l := -1, r := -1, sv := 0, pv := 0, gap := 0, lb := -99, lw := -99, sb := false
     loop w + 1 {
         x := A_Index - 1
         if (x < w) {
             p := Px(x, row), cr := (p >> 16) & 0xFF, cg := (p >> 8) & 0xFF, cb := p & 0xFF
-            dark := Max(cr, cg, cb) - Min(cr, cg, cb) <= 4 && cg <= 0x40
+            ; серая — или красновато-бурая: рыба вне зоны, зона тускнеет и краснеет (кадры 30.11, 22:39:
+            ; 0x0F0C09 → 0x000000, далеко — 0x110707 → 0x050202). Дорожка синеватая (0x0F141B) — не подходит
+            v := Max(cr, cg, cb)
+            dark := v <= 0x40 && (v - Min(cr, cg, cb) <= 4 || (dim && v <= 0x18 && cr >= cg && cg >= cb && cr - cb <= 0x12))
             if (cg >= 0xC0)
                 lw := x                            ; белое — рыба (светлая рамка зоны 0x59 не в счёт)
         } else
-            dark := false, cg := 0
-        if (l >= 0 && dark && x - lb <= 3 && cg <= pv + 12) {   ; сглаженный край рыбы (0x06, 0x0E) — не в счёт
+            dark := false, cg := 0, v := 0
+        if (l >= 0 && dark && x - lb <= 3 && v <= pv + 12) {   ; сглаженный край рыбы (0x06, 0x0E) — не в счёт
             gap := 0
             continue
         }
-        if (l >= 0 && dark && cg <= pv + 3) {     ; продолжается
-            r := x, pv := Min(pv, cg), gap := 0
+        if (l >= 0 && dark && v <= pv + 3) {     ; продолжается
+            r := x, pv := Min(pv, v), gap := 0
             continue
         }
         if (l >= 0 && !dark && x < w && gap < 14 && cg > 0x40) {   ; светлое внутри — рыба
@@ -1973,18 +1976,18 @@ FindBarDusk(row) {
             c := [Max(0, Round(zl)), Min(w - 1, Round(zr)), 1.0, whole, whole || (sv >= 0x30 && !sb)]   ; 5-е: левый край виден
             if (!best || (whole && !best[4]) || (whole = best[4] && zr - zl > best[2] - best[1]))
                 best := c
-        } else if (l >= 0 && !best && sv >= 0x0A && sv < 0x18 && pv <= 0x02 && r - l >= (DuskW ? DuskW * 0.8 : 50)
+        } else if (dim && l >= 0 && !best && sv >= 0x0A && sv < 0x18 && pv <= 0x02 && r - l >= (DuskW ? DuskW * 0.8 : 50)
             && r - l <= (DuskW ? DuskW * 1.15 : 120) && !sb) {
             ; рыба далеко вне зоны — зона тускнеет ~втрое (кадры dusk_frames 30.11: 0x10 → 0x00 на всю ширину).
             ; Левый край тусклой зоны — это и есть её начало (0x36 × 0,3 ≈ 0x10)
-            if (!dim || r - l > dim[2] - dim[1])
-                dim := [l, Min(w - 1, DuskW ? l + DuskW : r), 1.0, false, true]
+            if (!dz || r - l > dz[2] - dz[1])
+                dz := [l, Min(w - 1, DuskW ? l + DuskW : r), 1.0, false, true]
         }
         l := -1, gap := 0
         if dark
-            l := x, r := x, sv := cg, pv := cg, sb := x - lw <= 4    ; началась сразу за рыбой
+            l := x, r := x, sv := v, pv := v, sb := x - lw <= 4    ; началась сразу за рыбой
     }
-    return best ? best : dim
+    return best ? best : dz
 }
 ; где в зоне Duskwire точка такой яркости: px от левого края при ширине 76 (кадр владельца 30.11, строка 108)
 DuskOff(v) {
