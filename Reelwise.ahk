@@ -227,6 +227,7 @@ BuildGui() {
     Add(T, "Text", "x" L " y238 w80 h26 +0x200 BackgroundTrans", "Удочка")
     DdRod := Add(T, "DropDownList", "x" (L + 80) " y237 w" (CW - 80) " R8 Choose" RodIdx() " Background" C_FIELD, RODS)
     DdRod.OnEvent("Change", (*) => SetRod(ROD_KEYS[DdRod.Value]))
+    try DllCall("uxtheme\SetWindowTheme", "ptr", DdRod.Hwnd, "str", "DarkMode_CFD", "ptr", 0)   ; тёмный список (Win 10/11)
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
     AriaHint := Add(T, "Text", "x" L " y264 w" CW " h18 BackgroundTrans", "")
     UpdateAriaHint()
