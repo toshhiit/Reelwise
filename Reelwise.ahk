@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.10"
+global APP_NAME := "Reelwise", APP_VER := "2.2.11"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1203,6 +1203,7 @@ Reel() {
     ; Pinion's Aria: стартовая ширина зоны этой рыбы и Resonance (зона сжалась — рыба сама идёт за зоной)
     firstBar := 0, wStart := [], baseW := 0, reson := false, resCnt := 0, resSince := 0, resMs := 0, resTimes := 0, loopPrev := t0, jd := ""
     streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false, zStart := "", zMoved := false, lastZc := ""
+    drT := "", drC := 0, drV := 0                    ; Duskwire: зона, рассчитанная по нажатиям, пока её не видно
     while Running {
         ; Roblox потерял фокус (вышло другое окно) — отпустить мышь и ждать: иначе клики уйдут в чужое окно
         if !WinActive(ROBLOX) {
@@ -1229,12 +1230,38 @@ Reel() {
             break
         predicted := false
         if !bar {
-            if (lastC != "" && now - lastT < 300) {
-                pc := lastC + bv * (now - lastT)          ; полоска на миг пропала — ведём по инерции
+            dusk := Rod = "dusk" || DuskMode
+            if (lastC != "" && now - lastT < (dusk ? 1500 : 300)) {
+                if dusk {
+                    ; Duskwire: зона пропадает до ~0,6 с (живая игра 30.11, 22:34). Раньше макрос в это время жал к рыбе
+                    ; без остановки — зона разгонялась до ~1100 px/с и пролетала мимо. Теперь зона считается по своим
+                    ; нажатиям: разгон вправо при зажатой, влево при отпущенной, отскок от стенок
+                    if (drT = "")
+                        drC := lastC, drV := bv * 1000, drT := lastT
+                    dt := Max(0, now - drT) / 1000
+                    held := hist.Length ? hist[hist.Length][2] : 0
+                    drV += (held ? accel : -accel) * dt, drC += drV * dt, drT := now
+                    zlo := (WallL != "" ? WallL : BX) + lastHalf, zhi := (WallR != "" ? WallR : BX + BW) - lastHalf
+                    if (drC < zlo)
+                        drC := zlo, drV := Max(0, -drV * WALL_REST)
+                    else if (drC > zhi)
+                        drC := zhi, drV := Min(0, -drV * WALL_REST)
+                    pc := drC
+                } else
+                    pc := lastC + bv * (now - lastT)          ; полоска на миг пропала — ведём по инерции
                 bar := [pc - lastHalf, pc + lastHalf], predicted := true
             } else {
-                ; зоны давно не видно: жмём в сторону рыбы от последнего центра зоны (если он был), иначе от центра
-                SetHold(fx > (lastZc != "" ? lastZc : BX + BW / 2))
+                ; зоны давно не видно. Duskwire: держим зону на месте (нажатия с равновесной долей HoldBias), а не гоним
+                ; её в одну сторону; остальные удочки — как раньше, жмём в сторону рыбы от последнего центра зоны
+                if dusk {
+                    acc += HoldBias, hp := acc >= 0.5
+                    if hp
+                        acc -= 1
+                    SetHold(hp), hist.Push([now, hp])
+                    if (hist.Length > 40)
+                        hist.RemoveAt(1)
+                } else
+                    SetHold(fx > (lastZc != "" ? lastZc : BX + BW / 2))
                 lastC := ""
                 WaitUntil(now + FrameMs)
                 continue
@@ -1248,7 +1275,7 @@ Reel() {
                 bv := 0.55 * bv + 0.45 * (c - lastC) / dt
                 fv := 0.55 * fv + 0.45 * (fx - lastF) / dt
             }
-            lastT := now, lastC := c, lastF := fx, lastHalf := half, lastZc := c
+            lastT := now, lastC := c, lastF := fx, lastHalf := half, lastZc := c, drT := ""
             ; первые ~2 с подсечки зона стоит по центру, что ни жми — это не стенка (ночь 30.11: ложная стенка 727)
             if (zStart = "")
                 zStart := bar[1]
@@ -1876,16 +1903,22 @@ SenseDusk(mid, keep) {
 ; рыбы по ~4 с — макрос на 2,5–3-й секунде перестал видеть зону или рыбу, бросил подсечку и стал забрасывать
 DuskLostShot(why) {
     global DuskLost
-    static lostT := 0
-    if (TestMode || !Running || DuskLost >= 40 || A_TickCount - lostT < 100)
+    static lostT := 0, files := []
+    if (TestMode || !Running || A_TickCount - lostT < 100)
         return
     lostT := A_TickCount
     dir := A_ScriptDir "\dusk_frames"
     if !DuskLost++ {
         try DirCreate(dir)
-        try AddLog("Duskwire: во время подсечки пропадает " (why = "zone" ? "зона" : "рыба") " — кадры сохраняю в dusk_frames (lost_…, до 40)")
+        try AddLog("Duskwire: во время подсечки пропадает " (why = "zone" ? "зона" : "рыба") " — последние 80 таких кадров храню в dusk_frames (lost_…)")
     }
-    try SaveCap(dir "\lost_" FormatTime(, "HHmmss") "_" A_MSec "_" why ".png")
+    f := dir "\lost_" FormatTime(, "HHmmss") "_" A_MSec "_" why ".png"
+    try {
+        if SaveCap(f)
+            files.Push(f)
+    }
+    while (files.Length > 80)
+        try FileDelete(files.RemoveAt(1))
 }
 ; серая (R≈G≈B) тёмная полоса ≥ 30 px, которая слева направо только темнеет: от ≥ 0x18 выше конца до ≤ 0x0C;
 ; светлые куски до 14 px внутри (рыба, её сглаженные края) пропускаются.
