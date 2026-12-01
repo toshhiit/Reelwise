@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.15"
+global APP_NAME := "Reelwise", APP_VER := "2.2.17"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -144,6 +144,7 @@ global FISH_BLEND := -1                            ; «серый→фиолет
 ; края дорожки (экранные x), узнаются по ходу ловли и помнятся до смены области/режима — см. WallLearn
 global WallL := "", WallR := "", WallKey := "", WallCL := 1e9, WallNL := 0, WallCR := -1e9, WallNR := 0
 global WALL_REST := 0.5
+global ShakeClicks := 0                            ; сколько раз кнопку SHAKE нажали мышью (см. FindShake)
 global DUSK_ACCEL := 1070, DUSK_LAG_MS := 200      ; Duskwire: разгон зоны px/с² и задержка ответа игры (см. Reel)
 global Decoys := [], DecoyKey := ""               ; места ложной «рыбы» (x в кадре полосы) — см. DecoyLearn
 global Sess := 0                                   ; итог текущего запуска — SessionStart/SessionSummary
@@ -1021,8 +1022,55 @@ StopRun(msg, color) {
 ; ============================================================================
 ;                                РЫБАЛКА
 ; ============================================================================
+; кнопка SHAKE на экране: тонкое голубое кольцо (~0x6CC4FC) с тёмной серединой и светлыми буквами SHAKE.
+; Живая игра 01.12, 12:22 (Toxic Spire Rod): Enter через навигацию «\» перестал нажимать Shake — 30 с
+; без мини-игры, дальше удочка ждала Shake и ни один заброс не проходил: 6 пустых забросов и стоп.
+; Проверка на 63 снимках экрана: настоящая кнопка найдена, ложных находок в Fisch нет
+; (голубое небо, вода, аура персонажа — не кольцо). Возвращает [x, y] центра или 0
+FindShake() {
+    static SKY := 0x6CC4FC, V := 58
+    W := A_ScreenWidth, H := A_ScreenHeight
+    x1 := W * 22 // 100, y1 := Round(H * 0.08), x2 := W * 4 // 5, y2 := Round(H * 0.75)   ; левее — чат с голубыми никами
+    sx := x1, sy := y1
+    loop 12 {
+        hit := false
+        if (sx > x1 && sx <= x2)
+            hit := PixelSearch(&hx, &hy, sx, sy, x2, sy, SKY, V)
+        if !hit
+            hit := PixelSearch(&hx, &hy, x1, sy + (sx > x1), x2, y2, SKY, V)
+        if !hit
+            return 0
+        sx := hx + 8, sy := hy
+        if !PixelSearch(&bx, &by, hx - 4, hy + Round(H * 0.07), hx + 4, Min(H - 1, hy + Round(H * 0.17)), SKY, V)
+            continue
+        d := by - hy, cy := (hy + by) // 2, r := d // 2, t := Max(6, d // 10), k := Round(r * 0.707)
+        ; кольцо: голубое слева, справа и на 4 диагоналях, а в центре — нет
+        if (!ShakeSky(hx - r, cy, t) || !ShakeSky(hx + r, cy, t) || ShakeSky(hx, cy, 3)
+            || !ShakeSky(hx - k, cy - k, t) || !ShakeSky(hx + k, cy - k, t)
+            || !ShakeSky(hx - k, cy + k, t) || !ShakeSky(hx + k, cy + k, t))
+            continue
+        ; тонкое: над верхней точкой и чуть ниже неё (внутри) — не голубое
+        if (IsSkyCol(PixelGetColor(hx, Max(0, hy - 8))) || IsSkyCol(PixelGetColor(hx, hy + Max(10, d // 9))))
+            continue
+        ; внутри тёмно
+        dark := 0
+        for e in [[-1, 0], [1, 0], [0, -1], [0, 1]] {
+            q := PixelGetColor(hx + Round(e[1] * r * 0.55), cy + Round(e[2] * r * 0.55))
+            dark += Max(q >> 16 & 255, q >> 8 & 255, q & 255) < 0x80 && !IsSkyCol(q)
+        }
+        if (dark < 3)
+            continue
+        ; светлые буквы SHAKE у центра
+        if PixelSearch(&tx, &ty, hx - Round(d * 0.35), cy - d // 10, hx + Round(d * 0.35), cy + d // 10, 0xB8B8B8, 0x38)
+            return [hx, cy]
+    }
+    return 0
+}
+ShakeSky(x, y, t) => PixelSearch(&_x, &_y, x - t, y - t, x + t, y + t, 0x6CC4FC, 58)
+IsSkyCol(c) => Abs((c >> 16 & 255) - 0x6C) <= 58 && Abs((c >> 8 & 255) - 0xC4) <= 58 && Abs((c & 255) - 0xFC) <= 58
+
 FishLoop() {
-    global Casts, Reels, Fails, ErrCount
+    global Casts, Reels, Fails, ErrCount, ShakeClicks
     ; живая проверка 29.11: режим нот Aria остался включён, а в руках была Chasm Stalker — ~100 забросов
     ; подряд «дорожку видел — не узнал рыбу/зону», почти час впустую. Теперь режим переключается сам
     ; (см. ниже), а 6 забросов подряд без мини-игры — стоп с сигналом
@@ -1116,7 +1164,7 @@ FishLoop() {
         SetState("Заброс #" Casts " — жду поклёвку", C_ACC)
         Sleep 600
         ; 2. shake: навигация по UI включена в игре — просто Enter до начала мини-игры
-        t0 := A_TickCount, started := false, trackFrames := 0
+        t0 := A_TickCount, started := false, trackFrames := 0, shT := 0
         while Running && (A_TickCount - t0 < ShakeTimeoutMs) {
             if ReelVisible() {
                 started := true
@@ -1125,6 +1173,16 @@ FishLoop() {
             trackFrames += AriaMode && AriaTrack
             if (!WinActive(ROBLOX) && !WaitRoblox())    ; Enter — только в Roblox (не в чужое окно)
                 break
+            ; кнопку SHAKE видно — жмём её мышью (Enter через навигацию «\» её иногда не нажимает)
+            if (A_TickCount - shT >= 1000 && A_TickCount - t0 >= 800) {
+                shT := A_TickCount
+                if (sp := FindShake()) {
+                    MouseMove(sp[1], sp[2], 0)
+                    Click
+                    if !ShakeClicks++
+                        AddLog("Кнопка SHAKE видна — жму её мышью (" sp[1] ", " sp[2] ")")
+                }
+            }
             Send "{Enter}"
             Sleep ShakeIntervalMs
         }
