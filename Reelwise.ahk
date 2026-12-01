@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.15"
+global APP_NAME := "Reelwise", APP_VER := "2.2.16"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1026,7 +1026,7 @@ FishLoop() {
     ; живая проверка 29.11: режим нот Aria остался включён, а в руках была Chasm Stalker — ~100 забросов
     ; подряд «дорожку видел — не узнал рыбу/зону», почти час впустую. Теперь режим переключается сам
     ; (см. ниже), а 6 забросов подряд без мини-игры — стоп с сигналом
-    failRow := 0, navToggled := false
+    failRow := 0, navToggled := false, equipT := false
     while Running {
         if !WaitRoblox()
             break
@@ -1140,12 +1140,24 @@ FishLoop() {
             failRow++
             ; вылет из игры (окно Disconnected/Reconnect) — перезаходим и начинаем счёт заново
             if CheckDisconnect() {
-                failRow := 0, navToggled := false
+                failRow := 0, navToggled := false, equipT := false
                 continue
             }
             ; навигация «\» слетела (после перезахода, alt-tab) — Enter не жмёт Shake. Дорожки не было —
             ; жмём «\» сами; не помогло — на следующем пустом забросе возвращаем как было
-            if (navToggled) {
+            ; удочка не в руках (01.12, 12:22, Toxic Spire: после 6-й рыбы удочка пропала из рук, «Слот удочки»
+            ; пустой — макрос 6 раз жал «\» и встал). Признак — шкала силы не появилась ни в одной из 3 попыток.
+            ; Надетая удочка в Fisch всегда в слоте 1: жмём его; не помогло — жмём ещё раз (возвращаем как было)
+            rk := EquipKey != "" ? EquipKey : "1"
+            if (equipT) {
+                AddLog("«" rk "» не помог — нажимаю «" rk "» ещё раз (возвращаю как было)")
+                Send("{" rk "}"), equipT := false
+            } else if (!castOk && !navToggled && failRow < 6) {
+                AddLog("Шкалы заброса не было ни разу — похоже, удочка не в руках. Нажимаю «" rk "»")
+                Send("{" rk "}"), equipT := true
+                Sleep 600
+                continue                                 ; удочка только что в руках — без Click (он бы её закинул)
+            } else if (navToggled) {
                 AddLog("«\» не помог — нажимаю «\» ещё раз (возвращаю как было)")
                 Send("{vkDC}"), navToggled := false
             } else if (!trackFrames && failRow != 2 && failRow != 4 && failRow < 6) {
@@ -1177,7 +1189,9 @@ FishLoop() {
             AddLog("Мини-игра узнана в режиме " (AriaMode ? "нот Pinion's Aria" : "обычной удочки") " — оставляю его")
         if navToggled
             AddLog("После «\» мини-игра пошла — навигация снова включена")
-        navToggled := false
+        if equipT
+            AddLog("После «" (EquipKey != "" ? EquipKey : "1") "» мини-игра пошла — удочка снова в руках")
+        navToggled := false, equipT := false
         failRow := 0
         ; 3. подсечка
         SetState("Заброс #" Casts " — подсекаю", C_ACC)
