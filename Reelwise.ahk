@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.17"
+global APP_NAME := "Reelwise", APP_VER := "2.2.18"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -176,6 +176,12 @@ OnError(HandleError)
 SetTimer(HoverTick, 60)
 ShowTab(CurTab)
 AddLog(APP_NAME " " APP_VER " запущен")
+; подобранные цвета испортились (04.12: рыба 0xF1F1F1 = цвет зоны, «на рыбе» 0–40%) — вернуть стандарт
+if (ColorsPoisoned(FishColor, BarColor)) {
+    FishColor := FISH_STD, BarColor := BAR_STD
+    SaveSettings()
+    AddLog("Подобранные цвета рыбы и полоски были испорчены (рыба белая / как полоска) — вернул стандартные")
+}
 if AutoUpdate {
     SetTimer(() => CheckUpdate(true), -3000)      ; при запуске
     SetTimer(UpdateTick, 3 * 3600 * 1000)         ; и раз в 3 часа, если не рыбачим
@@ -2226,8 +2232,13 @@ Remember(arr, c) {
     return arr
 }
 Settled(arr) => arr.Length >= 3 && (Abs(arr[3][2] - arr[1][2]) >= 2 || Abs(arr[2][2] - arr[1][2]) >= 2)
+; рыба белая (как зона) или цвета рыбы и полоски почти одинаковые — подбор ошибся
+; (04.12: полоска подобралась 0xD0D0D0, и белые куски зоны стали «рыбой» 0xF1F1F1)
+ColorsPoisoned(f, b) => ColDiff(f, b) <= 20 || ColDiff(f, BAR_STD) <= 40 || ColDiff(b, FISH_STD) <= 20
 Adopt(which, c) {
     global FishColor, BarColor
+    if (which = "fish" ? ColorsPoisoned(c, BarColor) : ColorsPoisoned(FishColor, c))
+        return
     if (which = "fish")
         FishColor := c
     else
@@ -2288,7 +2299,8 @@ LearnPair(mid) {
     if (LearnP.Length < 3)
         return
     moved := Abs(LearnP[3][3] - LearnP[1][3]) >= 2 || Abs(LearnP[2][3] - LearnP[1][3]) >= 2
-    if moved {
+    if (moved && !ColorsPoisoned(LearnP[3][2], LearnP[3][1])) {
+        global FishColor := FISH_STD, BarColor := BAR_STD     ; новая пара целиком, без смеси со старой
         Adopt("bar", LearnP[3][1]), Adopt("fish", LearnP[3][2])
         LearnP := []
     } else
@@ -2328,7 +2340,8 @@ FindFishLine(mid, bar) {
         e := x                                     ; конец ровного куска того же цвета
         while (e + 1 <= x1 && ColDiff(Px(e + 1, mid), p) <= 18 && e - x < 17)
             e++
-        if (e - x >= 1 && e - x <= 15 && ColDiff(p, Px(Min(w - 1, e + 4), mid)) >= 45 && !Near(p, BarColor, BarVar)) {
+        if (e - x >= 1 && e - x <= 15 && ColDiff(p, Px(Min(w - 1, e + 4), mid)) >= 45 && !Near(p, BarColor, BarVar)
+            && ColDiff(p, BAR_STD) > 40) {
             c := (x + e) // 2, pc := Px(c, mid), ok := 0
             for d in [-6, -3, 3, 6]
                 ok += ColDiff(Px(c, Max(0, Min(h - 1, mid + d))), pc) <= 20
