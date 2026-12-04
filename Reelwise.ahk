@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.18"
+global APP_NAME := "Reelwise", APP_VER := "2.2.19"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1072,6 +1072,7 @@ FindShake() {
     }
     return 0
 }
+ShakeSame(a, b) => Abs(a[1] - b[1]) <= 12 && Abs(a[2] - b[2]) <= 12
 ShakeSky(x, y, t) => PixelSearch(&_x, &_y, x - t, y - t, x + t, y + t, 0x6CC4FC, 58)
 IsSkyCol(c) => Abs((c >> 16 & 255) - 0x6C) <= 58 && Abs((c >> 8 & 255) - 0xC4) <= 58 && Abs((c & 255) - 0xFC) <= 58
 
@@ -1170,7 +1171,7 @@ FishLoop() {
         SetState("Заброс #" Casts " — жду поклёвку", C_ACC)
         Sleep 600
         ; 2. shake: навигация по UI включена в игре — просто Enter до начала мини-игры
-        t0 := A_TickCount, started := false, trackFrames := 0, shT := 0
+        t0 := A_TickCount, started := false, trackFrames := 0, shT := 0, shPrev := 0
         while Running && (A_TickCount - t0 < ShakeTimeoutMs) {
             if ReelVisible() {
                 started := true
@@ -1179,15 +1180,21 @@ FishLoop() {
             trackFrames += AriaMode && AriaTrack
             if (!WinActive(ROBLOX) && !WaitRoblox())    ; Enter — только в Roblox (не в чужое окно)
                 break
-            ; кнопку SHAKE видно — жмём её мышью (Enter через навигацию «\» её иногда не нажимает)
-            if (A_TickCount - shT >= 1000 && A_TickCount - t0 >= 800) {
+            ; кнопку SHAKE Enter не берёт (навигация «\» слетела) — жмём её мышью. Только если она
+            ; простояла на одном месте ≥ 0,5 с под Enter и всё ещё там прямо перед кликом: 2.2.17 кликал
+            ; по найденной кнопке, а Enter успевал нажать её раньше — клик уходил в мир игры, персонаж
+            ; поворачивался к точке клика и дальше забрасывал не в воду (живая игра 05.12, 00:55)
+            if (A_TickCount - shT >= 500 && A_TickCount - t0 >= 800) {
                 shT := A_TickCount
-                if (sp := FindShake()) {
-                    MouseMove(sp[1], sp[2], 0)
+                sp := FindShake()
+                if (sp && shPrev && ShakeSame(sp, shPrev) && (sp2 := FindShake()) && ShakeSame(sp2, sp)) {
+                    MouseMove(sp2[1], sp2[2], 0)
                     Click
-                    if !ShakeClicks++
-                        AddLog("Кнопка SHAKE видна — жму её мышью (" sp[1] ", " sp[2] ")")
+                    ShakeClicks++
+                    AddLog("Кнопка SHAKE стоит, Enter её не жмёт — нажал мышью (" sp2[1] ", " sp2[2] ")")
+                    sp := 0
                 }
+                shPrev := sp
             }
             Send "{Enter}"
             Sleep ShakeIntervalMs
