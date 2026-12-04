@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.19"
+global APP_NAME := "Reelwise", APP_VER := "2.2.20"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -80,8 +80,8 @@ global AfterCatchMs := Integer(Ld("Reel", "AfterCatchMs", 2500))
 global AriaMode := Integer(Ld("Rod", "Aria", 0))              ; Pinion's Aria: ноты, своя полоса
 ; какая удочка в руках: auto — макрос узнаёт сам (обычная ↔ ноты Aria, Duskwire); остальные — ищется только
 ; мини-игра этой удочки, режимы сами не переключаются (идея владельца 30.11 после ложных мини-игр на Duskwire)
-global RODS := ["Авто — узнаёт сама", "Обычная", "Pinion's Aria (ноты)", "Duskwire", "Toxic Spire Rod", "Chasm Stalker"]
-global ROD_KEYS := ["auto", "normal", "aria", "dusk", "toxic", "chasm"]
+global RODS := ["Авто — узнаёт сама", "Обычная", "Pinion's Aria (ноты)", "Duskwire", "Toxic Spire Rod", "Chasm Stalker", "Dreambreaker"]
+global ROD_KEYS := ["auto", "normal", "aria", "dusk", "toxic", "chasm", "dream"]
 global Rod := Ld("Rod", "Name", "auto")
 if !RodIdx()
     Rod := "auto"
@@ -126,6 +126,7 @@ global CurTab := StartTab != "" ? StartTab : Ld("Window", "Tab", "fish")
 
 ; =============================== СОСТОЯНИЕ ===============================
 global Running := false, RunMode := "", Testing := false, Holding := false
+global DreamInv := false                          ; Dreambreaker: управление сейчас перевёрнуто (см. DreamFrame)
 global FrameGuis := [], AFrameGuis := [], Corner1 := 0
 global Casts := 0, Reels := 0, Fails := 0, Attempts := 0, Found := 0
 global RunMs := 0, RunStart := 0, ErrCount := 0, TuneLast := "", TunePrev := 0
@@ -414,6 +415,7 @@ UpdateAriaHint() {
         : Rod = "dusk" ? "Зона тёмная, рыба белая."
         : Rod = "toxic" ? "Рыба бывает фиолетовой — узнаю весь перелив."
         : Rod = "chasm" ? "Зона красная, рыба тёмно-красная."
+        : Rod = "dream" ? "После 40% кнопка работает наоборот — замечаю сам и жму наоборот."
         : "Обычная подсечка: зона держится на рыбе."
 }
 ; выбор удочки в окне
@@ -1258,8 +1260,10 @@ FishLoop() {
         Reels++, ErrCount := 0, SessReel(r)
         AddLog("Рыба #" Reels ": " Round(r.ms / 1000, 1) " с · на рыбе " r.onPct "% · по центру " r.centerPct "%"
             . (AriaMode ? " · ноты " NoteGot " из " (NoteGot + NoteMiss)
-                . (r.resTimes ? " · Resonance " Round(r.resMs / 1000, 1) " с" : "") : ""))
-        AutoTune(r)
+                . (r.resTimes ? " · Resonance " Round(r.resMs / 1000, 1) " с" : "") : "")
+            . (r.flips ? " · инверсия ×" r.flips : ""))
+        if !r.flips                                    ; рыба с перевёрнутым управлением — не повод менять жёсткость
+            AutoTune(r)
         UpdateStats()
         SetState("Рыба #" Reels " поймана", C_ACC)
         Sleep AfterCatchMs
@@ -1275,7 +1279,7 @@ FishLoop() {
 ;  и управляет этим будущим положением. Каждый кадр игры — одно решение (частые клики).
 ; ---------------------------------------------------------------------
 Reel() {
-    global HoldBias, CalibLeft
+    global HoldBias, CalibLeft, DreamInv
     ; у Pinion's Aria зона разгоняется вдвое быстрее — те же нажатия дают вдвое больше, усиление меньше
     ; Duskwire: своя физика зоны. Подгонка по 8 рыбам 30.11–01.12 (23:50–00:05, рыбы бегают по всей дорожке):
     ; разгон ~1070 px/с² (а не 650), игра отвечает на клик через ~140–200 мс (а не 60). Со старыми числами макрос
@@ -1296,6 +1300,8 @@ Reel() {
     firstBar := 0, wStart := [], baseW := 0, reson := false, resCnt := 0, resSince := 0, resMs := 0, resTimes := 0, loopPrev := t0, jd := ""
     streak := 0, wLast := [], maxW := 0, minW := 0, everBar := false, zStart := "", zMoved := false, lastZc := ""
     drT := "", drC := 0, drV := 0                    ; Duskwire: зона, рассчитанная по нажатиям, пока её не видно
+    DreamInv := false
+    dream := Rod = "dream", ds := DreamNew(t0), phist := []
     while Running {
         ; Roblox потерял фокус (вышло другое окно) — отпустить мышь и ждать: иначе клики уйдут в чужое окно
         if !WinActive(ROBLOX) {
@@ -1517,7 +1523,16 @@ Reel() {
                 press := calibP, acc := 0
             }
         }
+        if dream {
+            nearWall := (WallL != "" && bar[1] <= WallL + 6) || (WallR != "" && bar[2] >= WallR - 6)
+            DreamFrame(ds, now, predicted || nearWall ? "" : c, phist, lagMs)
+        }
         SetHold(press)
+        if dream {
+            phist.Push([now, press != DreamInv])
+            if (phist.Length > 60)
+                phist.RemoveAt(1)
+        }
         nn := AriaMode ? NextNote(now) : 0
         dbg .= Round(now - t0) "," Round(fx) "," Round(bar[1]) "," Round(bar[2]) "," predicted "," (nn ? Round(nn.x) "," Round(nn.t - now) : ",")
             . "," Round(tgt) "," Round(px) "," press "," (reson ? 1 : 0) "," Round(baseW) "," jd "`n"
@@ -1532,6 +1547,7 @@ Reel() {
         }
     }
     ReleaseMouse()
+    DreamInv := false
     UpdatePreview("", 0)
     try FileAppend("# рыба " FormatTime(, "HH:mm:ss") (calib ? " калибровка" : "") "`nt_ms,fish,zone_l,zone_r,predicted,note_x,note_eta,target,pred_center,press,resonance,zone_start_w,note_judged`n" dbg
         , A_ScriptDir "\reel_log.csv", "UTF-8")
@@ -1540,7 +1556,7 @@ Reel() {
         , onPct: frames ? Round(onFish * 100 / frames) : 0
         , centerPct: frames ? Round(centered * 100 / frames) : 0
         , meanE: frames ? sumAbsE / frames : 1
-        , swingsPerSec: crossings / secs, resMs: resMs, resTimes: resTimes}
+        , swingsPerSec: crossings / secs, resMs: resMs, resTimes: resTimes, flips: ds.flips}
 }
 
 ; пробуем шаг жёсткости/гашения; если следующая рыба вышла хуже — откатываем
@@ -1583,12 +1599,60 @@ AutoTune(r) {
     SaveSettings()
 }
 
+; want — «зону вправо». Dreambreaker после 40% прогресса: ЛКМ ведёт зону влево (DreamInv) — жмём наоборот.
+; Holding — что реально нажато
 SetHold(want) {
     global Holding
-    if (want = Holding)
+    phys := want != DreamInv
+    if (phys = Holding)
         return
-    Click(want ? "Down" : "Up")
-    Holding := want
+    Click(phys ? "Down" : "Up")
+    Holding := phys
+}
+
+; Dreambreaker (вики: «после 40% прогресса края экрана темнеют, ввод мини-игры инвертируется»).
+; Прогресс не читаем — смотрим, куда реально едет зона: ускорение центра зоны (вторая разность за 2×100 мс)
+; против доли нажатий, которые игра применяла в это время (с задержкой игры), по текущей догадке DreamInv.
+; Долго (≈1,5 с) «едет против» — меняем догадку; сам вернётся, если прогресс упадёт ниже 40%.
+; Ожидание считаем по НАСТОЯЩИМ нажатиям и текущей догадке: иначе сразу после смены окно из нажатий «до»
+; снова голосует против и детектор дёргается туда-обратно. Подбор и проверка — tools/sim/sim_dream.py
+; на 245 рыбах из reel_log: Dreambreaker 70% → 96% на рыбе, замечает за ~0,55 с; обычная — 0 ложных
+DreamNew(t0) => {t0: t0, h: [], E: 0.0, N: 0.0, last: "", flips: 0}
+DreamC(ds, t) {
+    i := ds.h.Length
+    while (i >= 1) {
+        if (ds.h[i][1] <= t)
+            return (t - ds.h[i][1] < 40) ? ds.h[i][2] : ""
+        i--
+    }
+    return ""
+}
+DreamFrame(ds, now, c, phist, lagMs) {
+    global DreamInv
+    static STEP := 100, TAU := 1500, THR := -0.6, MINW := 30, CLIP := 25, SKIP := 600
+    ds.h.Push([now, c])
+    while (ds.h.Length && ds.h[1][1] < now - 2 * STEP - 60)
+        ds.h.RemoveAt(1)
+    if (now - ds.t0 < SKIP)
+        return
+    c2 := DreamC(ds, now), c1 := DreamC(ds, now - STEP), c0 := DreamC(ds, now - 2 * STEP)
+    if (c2 = "" || c1 = "" || c0 = "" || Abs(c2 - c1) > 120 || Abs(c1 - c0) > 120)
+        return
+    a := Max(-CLIP, Min(CLIP, c2 - 2 * c1 + c0))
+    n := 0, on := 0
+    for h in phist
+        if (h[1] >= now - 2 * STEP - lagMs && h[1] < now - lagMs)
+            n++, on += (h[2] != DreamInv)
+    if !n
+        return
+    u := 2 * on / n - 1
+    dt := ds.last != "" ? now - ds.last : 17, ds.last := now
+    k := Exp(-dt / TAU)
+    ds.E := ds.E * k + u * a, ds.N := ds.N * k + Abs(u * a)
+    if (ds.N > MINW && ds.E / ds.N < THR) {
+        DreamInv := !DreamInv, ds.E := 0.0, ds.N := 0.0, ds.flips++
+        AddLog(DreamInv ? "Dreambreaker: управление перевернулось — жму наоборот" : "Dreambreaker: управление снова обычное")
+    }
 }
 
 QpcMs() {
