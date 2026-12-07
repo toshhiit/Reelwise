@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.21"
+global APP_NAME := "Reelwise", APP_VER := "2.2.22"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -80,8 +80,8 @@ global AfterCatchMs := Integer(Ld("Reel", "AfterCatchMs", 2500))
 global AriaMode := Integer(Ld("Rod", "Aria", 0))              ; Pinion's Aria: ноты, своя полоса
 ; какая удочка в руках: auto — макрос узнаёт сам (обычная ↔ ноты Aria, Duskwire); остальные — ищется только
 ; мини-игра этой удочки, режимы сами не переключаются (идея владельца 30.11 после ложных мини-игр на Duskwire)
-global RODS := ["Авто — узнаёт сама", "Обычная", "Pinion's Aria (ноты)", "Duskwire", "Toxic Spire Rod", "Chasm Stalker", "Dreambreaker"]
-global ROD_KEYS := ["auto", "normal", "aria", "dusk", "toxic", "chasm", "dream"]
+global RODS := ["Авто — узнаёт сама", "Обычная", "Pinion's Aria (ноты)", "Duskwire", "Toxic Spire Rod", "Chasm Stalker", "Dreambreaker", "Oppressor (парирование)"]
+global ROD_KEYS := ["auto", "normal", "aria", "dusk", "toxic", "chasm", "dream", "opp"]
 global Rod := Ld("Rod", "Name", "auto")
 if !RodIdx()
     Rod := "auto"
@@ -175,6 +175,9 @@ global AriaTop := 800                              ; сколько строк �
 ; строка y≈130 (dy 788) добавлена 24.11: с двумя верхними строками y≈200/350 нота подтверждалась лишь за ~0,72 с
 ; до приземления, и зона не успевала перегнаться на 300+ px (2 промаха). Теперь подтверждение за ~1,1 с
 global NoteRows := [788, 718, 568, 418, 268, 118], NotePend := [], NotePrev := [[], [], [], [], [], []], NoteGot := 0, NoteMiss := 0, TestNow := ""
+; Oppressor — см. SenseOpp / OppStep
+global OppY := -1, OppLost := 0, OppLocT := 0, OppMark := 0, OppBall := [], OppRed := false, OppTall := false
+global OppTL := 0, OppTR := 0, Opp := 0, OppParry := 0, OppMiss := 0
 
 ; самопроверка распознавания: --selftest картинка.png x y w h out.txt
 if (A_Args.Length >= 7 && A_Args[1] = "--selftest") {
@@ -441,6 +444,7 @@ UpdateAriaHint() {
         : Rod = "toxic" ? "Рыба бывает фиолетовой — узнаю весь перелив."
         : Rod = "chasm" ? "Зона красная, рыба тёмно-красная."
         : Rod = "dream" ? "После 40% кнопка работает наоборот — замечаю сам и жму наоборот."
+        : Rod = "opp" ? "Отбиваю снаряды клавишей «Особое действие» (Настройки)."
         : "Обычная подсечка: зона держится на рыбе."
 }
 ; выбор удочки в окне
@@ -1286,7 +1290,8 @@ FishLoop() {
         AddLog("Рыба #" Reels ": " Round(r.ms / 1000, 1) " с · на рыбе " r.onPct "% · по центру " r.centerPct "%"
             . (AriaMode ? " · ноты " NoteGot " из " (NoteGot + NoteMiss)
                 . (r.resTimes ? " · Resonance " Round(r.resMs / 1000, 1) " с" : "") : "")
-            . (r.flips ? " · инверсия ×" r.flips : ""))
+            . (r.flips ? " · инверсия ×" r.flips : "")
+            . (r.parry || r.miss ? " · отбито " r.parry ", промахов " r.miss : ""))
         if !r.flips                                    ; рыба с перевёрнутым управлением — не повод менять жёсткость
             AutoTune(r)
         UpdateStats()
@@ -1311,7 +1316,8 @@ Reel() {
     ; перелетал рыбу на 100–200 px туда-обратно («на рыбе» 35–49%). Симулятор на этих рыбах: задержка 200 мс и
     ; жёсткость ×0,75 держат рыбу при реальной задержке 140–260 мс («на рыбе» 82–98%, было 29–84%)
     duskR := (Rod = "dusk" || DuskMode) && !AriaMode
-    accel := AriaMode ? BarAccel * 2 : duskR ? DUSK_ACCEL : BarAccel, f := duskR ? 1 : BarAccel / accel
+    opp := Rod = "opp"                              ; вики: полоса Oppressor в 1,3 раза быстрее
+    accel := AriaMode ? BarAccel * 2 : duskR ? DUSK_ACCEL : opp ? BarAccel * 1.3 : BarAccel, f := duskR ? 1 : BarAccel / accel
     lagMs := duskR ? DUSK_LAG_MS : GameLagMs
     Kp := Stiffness * 0.5 * f * (duskR ? 0.75 : 1), Kd := Smooth * 0.4 * Sqrt(f), Ki := 0.0001
     hist := []
@@ -1327,6 +1333,7 @@ Reel() {
     drT := "", drC := 0, drV := 0                    ; Duskwire: зона, рассчитанная по нажатиям, пока её не видно
     DreamInv := false
     dream := Rod = "dream", ds := DreamNew(t0), phist := []
+    OppReset()
     while Running {
         ; Roblox потерял фокус (вышло другое окно) — отпустить мышь и ждать: иначе клики уйдут в чужое окно
         if !WinActive(ROBLOX) {
@@ -1336,6 +1343,7 @@ Reel() {
         }
         now := QpcMs()
         sn := Sense(), fx := sn.fx, bar := sn.bar
+        otx := opp ? OppStep(now) : ""
         if (fx = "") {
             if (now - lastSeen > ReelEndMs)
                 break
@@ -1384,7 +1392,7 @@ Reel() {
                     if (hist.Length > 40)
                         hist.RemoveAt(1)
                 } else
-                    SetHold(fx > (lastZc != "" ? lastZc : BX + BW / 2))
+                    SetHold((otx != "" ? otx : fx) > (lastZc != "" ? lastZc : BX + BW / 2))
                 lastC := ""
                 WaitUntil(now + FrameMs)
                 continue
@@ -1512,6 +1520,10 @@ Reel() {
                     tgt := nt, tv := 0
             }
         }
+        if (opp && otx != "") {                     ; метка внутри зоны с запасом, рыба — как можно ближе к центру
+            mm := Max(half - Max(12, half * 0.3), 4)
+            tgt := Max(otx - mm, Min(otx + mm, fx)), tv := 0
+        }
         ; рыба у самого края: зону дальше стенки не загнать — цель у стенки с запасом 3 px, без скорости.
         ; Раньше регулятор давил в стенку, зона билась и отскакивала (≈20% времени у стенки, 2/3 ударов с отскоком)
         if (hi - lo > 8) {
@@ -1559,7 +1571,8 @@ Reel() {
                 phist.RemoveAt(1)
         }
         nn := AriaMode ? NextNote(now) : 0
-        dbg .= Round(now - t0) "," Round(fx) "," Round(bar[1]) "," Round(bar[2]) "," predicted "," (nn ? Round(nn.x) "," Round(nn.t - now) : ",")
+        dbg .= Round(now - t0) "," Round(fx) "," Round(bar[1]) "," Round(bar[2]) "," predicted ","
+            . (opp ? (OppMark ? Round(OppMark.c) : OppBall.Length ? Round(OppBall[1].x) : "") "," Opp.ph Opp.ev : nn ? Round(nn.x) "," Round(nn.t - now) : ",")
             . "," Round(tgt) "," Round(px) "," press "," (reson ? 1 : 0) "," Round(baseW) "," jd "`n"
         hist.Push([now, press])
         if (hist.Length > 40)
@@ -1572,6 +1585,8 @@ Reel() {
         }
     }
     ReleaseMouse()
+    if (opp && Opp.keyUp)
+        OppKey(false)
     DreamInv := false
     UpdatePreview("", 0)
     try FileAppend("# рыба " FormatTime(, "HH:mm:ss") (calib ? " калибровка" : "") "`nt_ms,fish,zone_l,zone_r,predicted,note_x,note_eta,target,pred_center,press,resonance,zone_start_w,note_judged`n" dbg
@@ -1581,7 +1596,8 @@ Reel() {
         , onPct: frames ? Round(onFish * 100 / frames) : 0
         , centerPct: frames ? Round(centered * 100 / frames) : 0
         , meanE: frames ? sumAbsE / frames : 1
-        , swingsPerSec: crossings / secs, resMs: resMs, resTimes: resTimes, flips: ds.flips}
+        , swingsPerSec: crossings / secs, resMs: resMs, resTimes: resTimes, flips: ds.flips
+        , parry: opp ? OppParry : 0, miss: opp ? OppMiss : 0}
 }
 
 ; пробуем шаг жёсткости/гашения; если следующая рыба вышла хуже — откатываем
@@ -1891,21 +1907,500 @@ ResetNotes() {
     global ReelStartMs := NowMs()                   ; начало мини-игры (ResetNotes зовут, как только её увидели)
 }
 
+; ---------------------------------------------------------------------
+;  Oppressor (запись всего экрана 07.12, 9 снарядов: 5 отбито, 4 промаха; rec_oppressor, 1920×1080).
+;  Дорожка: стальная рамка сверху, под ней чёрная полоса с тонкими стальными перегородками; зона стальная
+;  (97,105,128), а пока рыба вне зоны — тёмная (30,40,32); рыба — светлый стальной «штырь» (161,186,208),
+;  торчит выше и ниже дорожки (перегородки — только внутри неё). После промаха всё красное ~2 с.
+;  Снаряд: на дорожке появляется рамка из белых уголков 146 px с ромбом «!» в центре — место падения.
+;  Рамка 0,3 с стоит, потом сжимается к ромбу (до 53 px) и на ~1,5 с пропадает — шар упал.
+;  Зоны нет на метке к ~1,27 с — шар срывается раньше и сразу MISS (2 случая). Зона на метке, а клавишу
+;  не нажали до ~1,67 с — MISS (2 случая). Отбитые: отскок через 1,55–1,62 с после появления рамки.
+;  После парирования шар летит по дуге без метки: 1,4 с, вершина на 640 px выше дорожки, по горизонтали
+;  равномерно (3 дуги: 1384–1436 мс) — место второго падения считается по первым кадрам полёта.
+;  Шар — чёрный круг ~110 px. Все размеры — доли ширины области (806 px в записи).
+; ---------------------------------------------------------------------
+OppK() => BW / 806
+OppTop() => Rod = "opp" ? Round(700 * OppK()) : 0
+; рамка метки у края дорожки выходит за неё на ~35 px — снимок шире области на OppPad с каждой стороны
+OppPad() => Rod = "opp" ? Round(48 * OppK()) : 0
+OppX0() => BX - OppPad()
+OppReset() {
+    global Opp := {ph: 0, t0: 0, mx: 0, seen: 0, gone: 0, wmin: 1, t1: 0, obs: [], x2: "", t2: 0, retry: false
+        , keyUp: 0, cool: 0, ev: "", got: false, prev: [], bt: 0}
+    global OppTall := false, OppParry := 0, OppMiss := 0
+}
+OppKey(down) {
+    if !TestMode
+        Send("{" ActionKey (down ? " down" : " up") "}")
+}
+OppPress(now) {
+    OppKey(true)
+    Opp.keyUp := now + 30
+}
+
+; рамка дорожки на строке y: стальная (и над зоной тоже) или красная после промаха. -> {l, r, red} или 0
+OppBorder(y) {
+    if (y < 0 || y >= Cap.h)
+        return 0
+    w := Cap.w, base := Cap.bits + y * w * 4, x := 0, n := 0, red := 0, l := -1, r2 := -1, run := 0
+    while (x < w) {
+        p := NumGet(base, x * 4, "uint"), r := (p >> 16) & 0xFF, g := (p >> 8) & 0xFF, b := p & 0xFF
+        isRed := r >= 110 && r - g >= 40 && r - b >= 35
+        if (isRed || (b >= 45 && g >= r - 4 && b >= g - 10 && b - r <= 60)) {
+            n++, red += isRed, run++
+            if (run >= 5) {
+                if (l < 0)
+                    l := x - 8
+                r2 := x
+            }
+        } else
+            run := 0
+        x += 2
+    }
+    if (n * 2 < w * 0.5 || l < 0)
+        return 0
+    return {l: l, r: r2, red: red * 3 > n}
+}
+; строка y — верх дорожки: рамка, а на 5 px ниже не меньше 20% чёрного (сама дорожка)
+OppRowOK(y) {
+    br := OppBorder(y)
+    if (!br || y + 5 >= Cap.h)
+        return 0
+    w := Cap.w, base := Cap.bits + (y + 5) * w * 4, x := br.l, n := 0, t := 0
+    while (x <= br.r) {
+        p := NumGet(base, x * 4, "uint")
+        n += ((p >> 16) & 0xFF) < 26 && ((p >> 8) & 0xFF) < 16 && (p & 0xFF) < 16, t++
+        x += 4
+    }
+    return n >= t * 0.2 ? br : 0
+}
+OppPin(p) {
+    r := (p >> 16) & 0xFF, g := (p >> 8) & 0xFF, b := p & 0xFF
+    return (r >= 120 && r <= 205 && g - r >= 10 && b - r >= 22 && b >= 170) || (r >= 150 && r - g >= 80 && r - b >= 80)
+}
+; рыба: узкий «штырь» на строке внутри дорожки, который продолжается над рамкой (перегородки там кончаются)
+OppFindFish(ref) {
+    k := OppK(), w := Cap.w, y := OppY + 5, ya := OppY - 9, yb := OppY + 48
+    if (ya < 0)
+        return ""
+    base := Cap.bits + y * w * 4, x := OppTL + 6, a := -1, best := "", bestD := 1e9, x1 := OppTR - 6
+    while (x <= x1 + 1) {
+        hit := x <= x1 && OppPin(NumGet(base, x * 4, "uint"))
+        if hit {
+            if (a < 0)
+                a := x
+        } else if (a >= 0) {
+            wd := x - a, c := (a + x - 1) // 2
+            if (wd >= 4 && wd <= 24 * k) {
+                ok := false
+                for d in [-1, 0, 1]
+                    ok := ok || OppPin(NumGet(Cap.bits, (ya * w + c + d) * 4, "uint"))
+                if (ok && yb < Cap.h) {
+                    p := NumGet(Cap.bits, (yb * w + c) * 4, "uint")
+                    ok := Max((p >> 16) & 0xFF, (p >> 8) & 0xFF, p & 0xFF) >= 60
+                }
+                if (ok && Abs(c - ref) < bestD)
+                    best := c, bestD := Abs(c - ref)
+            }
+            a := -1
+        }
+        x++
+    }
+    return best
+}
+; зона: самый длинный не чёрный и не яркий отрезок строки (яркое — рыба, перегородки, уголки метки;
+; чёрная дырка до 70 px — ромб «!» поверх зоны)
+OppFindZone(mc) {
+    static zw := 0, cand := 0, cn := 0
+    k := OppK(), w := Cap.w, base := Cap.bits + (OppY + 14) * w * 4, gap := 70 * k, mh := 74 * k
+    x := OppTL + 6, x1 := OppTR - 6, a := -1, b := -1000, bl := -1, br := -1, cc := 0
+    while (x <= x1) {
+        p := NumGet(base, x * 4, "uint"), m := Max((p >> 16) & 0xFF, (p >> 8) & 0xFF, p & 0xFF)
+        ; не меньше 8 px подряд: размытые края перегородок и штыря рыбы — не зона
+        ; поле метки (146 px) подкрашено и похоже на зону: сквозь него зона «продолжается», лишнее срежем ниже
+        if (Abs(x - mc) <= mh) {
+            if (a >= 0 && x - b <= gap)
+                b := x
+            cc := 0
+        } else if (m >= 18 && m <= 150) {
+            if (++cc >= 4) {
+                if (x - b > gap) {
+                    if (a >= 0 && b - a > br - bl)
+                        bl := a, br := b
+                    a := (x - 6 - (mc + mh) <= 4 && x > mc) ? Round(mc - mh) : x - 6    ; сразу за меткой — начало под ней
+                }
+                b := x
+            }
+        } else
+            cc := 0
+        x += 2
+    }
+    if (a >= 0 && b - a > br - bl)
+        bl := a, br := b
+    if (bl < 0 || br - bl < w * 0.04)
+        return 0
+    ; ширина зоны почти постоянна (после промаха чуть меньше). Вспышка парирования и шар рвут зону на куски —
+    ; такой кадр не в счёт; новая ширина принимается, когда держится 8 кадров подряд
+    zn := br - bl
+    ; край зоны спрятан под меткой — достраиваем по известной ширине
+    if (zw && mc > -500 && Abs(zn - zw) > 6) {
+        if (bl < mc - mh - 4 && br >= mc - mh - 4 && br <= mc + mh + 14)    ; правый край зоны под меткой
+            br := bl + zw, zn := zw
+        else if (br > mc + mh + 4 && bl >= mc - mh - 14 && bl <= mc + mh + 4)   ; левый край под меткой
+            bl := br - zw, zn := zw
+    }
+    if (zw && Abs(zn - zw) <= Max(8, zw * 0.06))
+        return [bl, br]
+    if (Abs(zn - cand) <= 12)
+        cn++
+    else
+        cand := zn, cn := 1
+    if (cn >= 6 || !zw && cn >= 3)
+        zw := zn
+    ; после промаха зона уже на ~15% (308 → 260 px) — это всё ещё зона; куски и склейки с меткой отличаются сильнее
+    return (zw && zn >= zw * 0.7 && zn <= zw * 1.12) ? [bl, br] : 0
+}
+OppWhiteRuns(y) {
+    out := []
+    if (y < 0 || y >= Cap.h)
+        return out
+    w := Cap.w, base := Cap.bits + y * w * 4, x := 0, a := -1, mx := Max(8, 9 * OppK())
+    while (x <= w) {
+        hit := false
+        if (x < w) {
+            p := NumGet(base, x * 4, "uint")
+            hit := ((p >> 16) & 0xFF) >= 232 && ((p >> 8) & 0xFF) >= 232 && (p & 0xFF) >= 232
+        }
+        if hit {
+            if (a < 0)
+                a := x
+        } else if (a >= 0) {
+            if (x - a >= 3 && x - a <= mx)
+                out.Push([a, x - 1])
+            a := -1
+        }
+        x++
+    }
+    return out
+}
+; метка падения: два белых уголка, оба видны на двух строках внутри дорожки. -> {l, r, c} (в кадре) или 0
+OppFindMark() {
+    k := OppK(), A := OppWhiteRuns(OppY + 5), B := OppWhiteRuns(OppY + 33), C := []
+    for a in A
+        for b in B
+            if (Abs(a[1] - b[1]) <= 2 && Abs(a[2] - b[2]) <= 2) {
+                C.Push(a)
+                break
+            }
+    best := 0, bd := 0
+    for i, a in C
+        for j, b in C
+            if (j > i && (d := b[2] - a[1]) >= 46 * k && d <= 152 * k && d > bd)
+                bd := d, best := {l: a[1], r: b[2], c: (a[1] + b[2]) / 2}
+    return best
+}
+OppDark(x, y) {
+    if (x < 0 || y < 0 || x >= Cap.w || y >= Cap.h)
+        return false
+    p := NumGet(Cap.bits, (y * Cap.w + x) * 4, "uint")
+    return ((p >> 16) & 0xFF) < 46 && ((p >> 8) & 0xFF) < 46 && (p & 0xFF) < 46
+}
+; насколько тянется чёрное от точки в обе стороны по оси (dx, dy); дырки до 4 px — не обрыв
+OppSpan(x, y, dx, dy, lim) {
+    lo := 0, hi := 0
+    for s in [-1, 1] {
+        d := 0, miss := 0, last := 0
+        while (d < lim && miss < 3) {
+            d += 2
+            if OppDark(x + s * d * dx, y + s * d * dy)
+                last := d, miss := 0
+            else
+                miss++
+        }
+        if (s < 0)
+            lo := -last
+        else
+            hi := last
+    }
+    return [lo, hi]
+}
+OppBallAt(cx, y, dmin, dmax) {
+    v := OppSpan(cx, y, 0, 1, dmax)
+    if (v[2] - v[1] < dmin || v[2] - v[1] > dmax)
+        return 0
+    cy := y + (v[1] + v[2]) // 2
+    h := OppSpan(cx, cy, 1, 0, dmax)
+    if (h[2] - h[1] < dmin || h[2] - h[1] > dmax)
+        return 0
+    cx += (h[1] + h[2]) // 2
+    d := Round(0.42 * (h[2] - h[1])), n := 0      ; углы квадрата вокруг круга — не чёрные
+    for s in [[-1, -1], [1, -1], [-1, 1], [1, 1]]
+        n += !OppDark(cx + s[1] * d, cy + s[2] * d)
+    return n >= 3 ? {x: cx, y: cy} : 0
+}
+; шар — чёрный круг ~110 px над дорожкой (чёрные питомцы игроков ~65 px и большие тени не подходят по размеру)
+OppFindBalls() {
+    out := []
+    k := OppK(), w := Cap.w, dmin := 88 * k, dmax := 140 * k, cmin := 56 * k
+    y := Max(2, OppY - Round(690 * k)), yEnd := OppY - Round(70 * k), stepY := Max(8, Round(26 * k))
+    while (y < yEnd) {
+        base := Cap.bits + y * w * 4, x := 0, a := -1, b := 0, miss := 0
+        while (x < w + 12) {
+            dark := false
+            if (x < w) {
+                p := NumGet(base, x * 4, "uint")
+                dark := ((p >> 16) & 0xFF) < 46 && ((p >> 8) & 0xFF) < 46 && (p & 0xFF) < 46
+            }
+            if dark {
+                if (a < 0)
+                    a := x
+                b := x, miss := 0
+            } else if (a >= 0 && ++miss > 1) {
+                if (b - a >= cmin && b - a <= dmax && (r := OppBallAt((a + b) // 2, y, dmin, dmax))) {
+                    dup := false
+                    for q in out
+                        dup := dup || (Abs(q.x - r.x) < 40 && Abs(q.y - r.y) < 40)
+                    if (!dup && out.Length < 4)
+                        out.Push(r)
+                }
+                a := -1
+            }
+            x += 6
+        }
+        y += stepY
+    }
+    return out
+}
+
+; строка почти вся красная (вспышка промаха)
+OppGlow(y) {
+    w := Cap.w, base := Cap.bits + y * w * 4, x := 0, n := 0, t := 0
+    while (x < w) {
+        p := NumGet(base, x * 4, "uint"), r := (p >> 16) & 0xFF
+        n += r >= 80 && r - ((p >> 8) & 0xFF) >= 40 && r - (p & 0xFF) >= 40, t++
+        x += 4
+    }
+    return n * 2 >= t
+}
+SenseOpp() {
+    global OppY, OppLost, OppLocT, OppMark, OppBall, OppRed, OppTL, OppTR, LastFx, LastFxMiss
+    CapInit()
+    k := OppK(), top := OppTop()
+    tall := TestMode || OppTall
+    y0 := tall ? 0 : Max(0, top - Round(70 * k))
+    OppMark := 0, OppBall := []
+    if !DllCall("BitBlt", "ptr", Cap.mdc, "int", 0, "int", y0, "int", Cap.w, "int", Cap.h - y0
+        , "ptr", Cap.scr, "int", OppX0(), "int", BY - top + y0, "uint", 0xCC0020)
+        return {fx: "", bar: 0}
+    ; верх дорожки: где была в прошлый раз, иначе ищем около области (не чаще 8 раз/с — поиск дорогой)
+    br := 0
+    if (OppY >= 0)
+        for d in [0, -1, 1, -2, 2]
+            if (br := OppRowOK(OppY + d)) {
+                OppY += d
+                break
+            }
+    if (!br && (OppY < 0 || OppLost > 20) && (TestMode || A_TickCount - OppLocT > 120)) {
+        OppLocT := A_TickCount
+        y := Max(y0 + 12, top - Round(45 * k)), y1 := Min(Cap.h - 40, top + BH - 12)
+        while (y <= y1) {
+            if (br := OppRowOK(y)) {
+                OppY := y
+                break
+            }
+            y++
+        }
+    }
+    static keepFx := "", keepBar := 0, keepT := 0
+    x0 := OppX0()
+    if !br {
+        ; сразу после промаха вся дорожка ~0,4 с светится красным и не похожа на себя — мини-игра не кончилась:
+        ; отдаём прошлые рыбу и зону (полоса всё равно оглушена)
+        if (OppY >= 0 && keepFx != "" && NowMs() - keepT < 700 && OppGlow(OppY + 5)) {
+            OppRed := true
+            return {fx: keepFx, bar: keepBar}
+        }
+        OppLost++, LastFxMiss++
+        return {fx: "", bar: 0}
+    }
+    OppLost := 0, OppTL := br.l, OppTR := br.r, OppRed := br.red
+    ref := (LastFx != "" && LastFxMiss < 25) ? LastFx : Cap.w / 2
+    fx := OppFindFish(ref)
+    ; вспышка парирования даёт ложный «штырь» далеко от рыбы — рыба за кадр так не прыгает
+    if (fx != "" && LastFx != "" && LastFxMiss < 6 && Abs(fx - LastFx) > 120 * k)
+        fx := ""
+    if (fx = "") {
+        LastFxMiss++
+        if (LastFx != "" && LastFxMiss < 25)      ; штырь на миг закрыт шаром/вспышкой — рыба там же
+            fx := LastFx
+    } else
+        LastFx := fx, LastFxMiss := 0
+    if (m := OppFindMark())
+        OppMark := {l: x0 + m.l, r: x0 + m.r, c: x0 + m.c}
+    bar := OppFindZone(m ? m.c : -1000)
+    ; шары: чёрные круги, кроме почти неподвижных (чёрная причёска персонажа и питомцы игроков того же размера
+    ; качаются на месте; шар за 0,1 с пролетает десятки пикселей, кроме самой вершины дуги)
+    static hist := []
+    OppBall := []
+    if tall {
+        now := NowMs(), keep := []
+        for h in hist
+            if (now - h[1] < 400 && now >= h[1])
+                keep.Push(h)
+        hist := keep
+        for b in OppFindBalls() {
+            still := false
+            for h in hist
+                still := still || (now - h[1] >= 90 && Abs(h[2] - b.x) <= 14 && Abs(h[3] - b.y) <= 14)
+            hist.Push([now, b.x, b.y])
+            if !still
+                OppBall.Push({x: x0 + b.x, y: b.y})
+        }
+    }
+    res := {fx: fx = "" ? "" : x0 + fx, bar: bar ? [x0 + bar[1], x0 + bar[2]] : 0}
+    if (res.fx != "")
+        keepFx := res.fx, keepT := NowMs()
+    if res.bar
+        keepBar := res.bar
+    return res
+}
+
+; сколько мс назад появилась рамка, если её ширина уже frac от начальной (сжатие неравномерное — таблица из записи)
+OppAge(frac) {
+    static T := [[0.97, 300], [0.89, 440], [0.76, 570], [0.66, 700], [0.57, 830], [0.49, 970], [0.44, 1100], [0.40, 1230], [0.37, 1380]]
+    if (frac >= T[1][1])
+        return 0
+    for i, p in T
+        if (frac >= p[1])
+            return T[i - 1][2] + (T[i - 1][1] - frac) / (T[i - 1][1] - p[1]) * (p[2] - T[i - 1][2])
+    return 1420
+}
+; по замеченным положениям шара: когда он отскочил (дуга известна — 1,4 с, вершина 640 px над дорожкой),
+; его скорость по горизонтали от места первого падения -> где и когда упадёт второй раз
+OppFit(o) {
+    k := OppK(), H := 640 * k, k2 := H / 490000, ya := OppY + 21 - H, n := o.obs.Length, tls := []
+    for i, p in o.obs {
+        dir := i > 1 ? p[3] - o.obs[i - 1][3] : n > 1 ? o.obs[2][3] - p[3] : (p[1] - o.t1 < 600 ? -1 : 1)
+        if (Abs(dir) < 1)
+            continue
+        tau := Sqrt(Max(0, p[3] - ya) / k2)
+        tls.Push(dir < 0 ? p[1] - (700 - tau) : p[1] - (700 + tau))
+    }
+    if !tls.Length
+        return
+    tl := Median(tls), last := o.obs[n]
+    if (last[1] - tl < 120)
+        return
+    x2 := o.mx + (last[2] - o.mx) / (last[1] - tl) * 1400
+    o.x2 := Max(OppX0() + OppTL + 20, Min(OppX0() + OppTR - 20, x2)), o.t2 := tl + 1400
+}
+; шаг режима (каждый кадр, даже когда зону не видно — нажатия по времени):
+; -> какую точку держать в зоне (экранный x) или "" — вести рыбу как обычно
+OppStep(now) {
+    global OppTall, OppParry, OppMiss
+    o := Opp, k := OppK(), m := OppMark, o.ev := ""
+    if (o.keyUp && now >= o.keyUp)
+        OppKey(false), o.keyUp := 0
+    if (o.ph && OppRed && now - (o.ph = 1 ? o.t0 : o.t1) > 250) {
+        OppMiss++, o.ev := "miss" o.ph, o.ph := 0, o.cool := now + 2500, OppTall := false
+        try AddLog("Oppressor: промах (MISS)")
+    }
+    switch o.ph {
+        case 0:
+            if (m && now >= o.cool && !OppRed) {
+                if (++o.seen >= 2) {
+                    f := (m.r - m.l) / (146 * k)
+                    o.ph := 1, o.t0 := now - OppAge(f) - 20, o.mx := m.c, o.gone := 0, o.wmin := f, o.prev := [], o.bt := 0, o.ev := "mark"
+                    try AddLog("Oppressor: снаряд летит в x " Round(m.c) " — веду туда зону")
+                }
+            } else
+                o.seen := 0
+        case 1:
+            if m
+                o.mx := m.c, o.gone := 0, o.wmin := Min(o.wmin, (m.r - m.l) / (146 * k))
+            else
+                o.gone++
+            el := now - o.t0
+            OppTall := el > 950                       ; шар нужен только на подлёте (высокий снимок дорогой)
+            ; шар пикирует к метке последние ~0,3 с. В записи парирование срабатывало ровно в момент падения,
+            ; а без нажатия MISS приходил через ~0,1 с после него — значит клавишу надо нажать ДО падения:
+            ; жмём, когда шар в 400 px над дорожкой (~0,1 с до удара). Запасной сигнал — рамка пропала
+            near := false, cur := []
+            if (el >= 1000)
+                for b in OppBall {
+                    if (Abs(b.x - o.mx) > 220 * k || b.y >= OppY - 60 * k)
+                        continue
+                    cur.Push([b.x, b.y])
+                    ; этот же круг кадр назад был выше: падает быстрее 1 px/мс (пике) и уже в 400 px над дорожкой
+                    for q in o.prev
+                        if (now - o.bt <= 80 && Abs(b.x - q[1]) <= 60 * k && (b.y - q[2]) / Max(1, now - o.bt) >= 1.0 * k
+                            && b.y - q[2] <= 400 * k && b.y >= OppY + 21 - 400 * k)
+                            near := true
+                }
+            o.prev := cur, o.bt := now
+            if (near || (o.gone >= 4 && el >= 1380) || el >= 1490) {
+                OppPress(now)
+                o.ph := 2, o.t1 := now, o.obs := [], o.x2 := "", o.got := false, o.ev := near ? "press1" : "press1g"
+                OppTall := true
+            }
+        case 2:
+            el := now - o.t1, n := o.obs.Length, best := 0, bd := 1e9
+            for b in OppBall {
+                if (b.y >= OppY - 90 * k)
+                    continue
+                if n {
+                    q := o.obs[n], d := Sqrt((b.x - q[2]) ** 2 + (b.y - q[3]) ** 2)
+                    if (d > 40 + 0.9 * (now - q[1]))
+                        continue
+                } else {
+                    d := Abs(b.x - o.mx)
+                    if (el < 140 || d > 160 * k)       ; раньше ~0,18 с шар после отскока не видно — это ещё первое падение
+                        continue
+                }
+                if (d < bd)
+                    best := b, bd := d
+            }
+            if best {
+                if !o.got {
+                    o.got := true, OppParry++
+                    try AddLog("Oppressor: отбил — шар отскочил, слежу, куда упадёт")
+                }
+                o.obs.Push([now, best.x, best.y])
+                OppFit(o)
+            }
+            if (!o.got && el > 800)
+                o.ph := 0, o.cool := now + 500, OppTall := false, o.ev := "nobounce"
+            else if (o.x2 != "" && now >= o.t2 - 110) {     ; жмём чуть раньше второго падения (как первое)
+                OppPress(now)
+                o.ph := 3, o.cool := now + 1200, OppTall := false, o.ev := "press2"
+                try AddLog("Oppressor: второе падение в x " Round(o.x2) " — парирую")
+            }
+        case 3:
+            if (now >= o.cool)
+                o.ph := 0
+            else if (now > o.t2 + 300)
+                return ""
+    }
+    return o.ph = 1 ? o.mx : o.ph >= 2 ? (o.x2 != "" ? o.x2 : o.mx) : ""
+}
+
 ; --- зрение рыбалки: один захват полосы за шаг, поиск в памяти ---
 CapInit() {
     global Cap
-    h := BH + (AriaMode ? AriaTop : 0) + 2 * DuskPad()
-    if Cap && Cap.w = BW && Cap.h = h
+    h := BH + (AriaMode ? AriaTop : 0) + OppTop() + 2 * DuskPad()
+    cw := BW + 2 * OppPad()
+    if Cap && Cap.w = cw && Cap.h = h
         return
     CapFree()
     scr := DllCall("GetDC", "ptr", 0, "ptr")
     mdc := DllCall("CreateCompatibleDC", "ptr", scr, "ptr")
     bi := Buffer(40, 0)
-    NumPut("uint", 40, bi, 0), NumPut("int", BW, bi, 4), NumPut("int", -h, bi, 8)
+    NumPut("uint", 40, bi, 0), NumPut("int", cw, bi, 4), NumPut("int", -h, bi, 8)
     NumPut("ushort", 1, bi, 12), NumPut("ushort", 32, bi, 14)
     hbm := DllCall("CreateDIBSection", "ptr", mdc, "ptr", bi, "uint", 0, "ptr*", &bits := 0, "ptr", 0, "uint", 0, "ptr")
     old := DllCall("SelectObject", "ptr", mdc, "ptr", hbm, "ptr")
-    Cap := {scr: scr, mdc: mdc, hbm: hbm, old: old, bits: bits, w: BW, h: h}
+    Cap := {scr: scr, mdc: mdc, hbm: hbm, old: old, bits: bits, w: cw, h: h}
 }
 CapFree() {
     global Cap
@@ -1953,6 +2448,8 @@ Lum(p) => ((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)
 ; {fx: центр рыбы или "", bar: [левый, правый] или 0}
 Sense() {
     global LastFx, LastFxMiss, DuskMode, DuskSeen, DuskStd, FishColor, BarColor
+    if (Rod = "opp")
+        return SenseOpp()
     if AriaMode
         return SenseAria()
     CapInit()
@@ -2362,13 +2859,21 @@ FishSelfTest(list, out) {
         old := DllCall("SelectObject", "ptr", mdc, "ptr", hb, "ptr")
         Cap.scr := mdc
         s := Sense()
+        oppOut := ""
+        if (Rod = "opp") {
+            if !Opp
+                OppReset()
+            ot := OppStep(TestNow)
+            oppOut := ";" (OppMark ? Round(OppMark.l - BX) ";" Round(OppMark.r - BX) : ";") ";" (OppBall.Length ? Round(OppBall[1].x - BX) ";" OppBall[1].y : ";")
+                . ";" Opp.ph ";" Opp.ev ";" (ot = "" ? "" : Round(ot - BX)) ";" (Opp.x2 = "" ? "" : Round(Opp.x2 - BX)) ";" Round(Opp.t2) ";" OppRed ";" OppY
+        }
         Cap.scr := scr
         DllCall("SelectObject", "ptr", mdc, "ptr", old)
         DllCall("DeleteObject", "ptr", hb)
         res .= (s.fx = "" ? "" : Round(s.fx - BX, 1)) ";" (s.bar ? (s.bar[1] - BX) ";" (s.bar[2] - BX) : ";")
             . ";" Format("0x{:06X}", FishColor) ";" Format("0x{:06X}", BarColor)
             . ";" ((n := AriaMode ? NextNote(NowMs()) : 0) ? Round(n.x - BX) ";" Round(n.t) : ";")
-            . ";" NoteDump() "`n"
+            . ";" NoteDump() oppOut "`n"
     }
     DllCall("DeleteDC", "ptr", mdc)
     FileAppend(res, out, "UTF-8")
