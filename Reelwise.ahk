@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.28"
+global APP_NAME := "Reelwise", APP_VER := "2.2.29"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1992,6 +1992,28 @@ OppRowOK(y) {
     }
     return n >= t * 0.2 ? br : 0
 }
+; сколько тонких светлых перегородок (2–10 px) на строке внутри дорожки — у дорожки их 5 и торцы
+OppSeps(y, l, r) {
+    if (y < 0 || y >= Cap.h)
+        return 0
+    base := Cap.bits + y * Cap.w * 4, x := Max(0, l), a := -1, n := 0
+    while (x <= r + 1 && x <= Cap.w) {
+        hit := false
+        if (x <= r && x < Cap.w) {
+            p := NumGet(base, x * 4, "uint")
+            hit := Max((p >> 16) & 0xFF, (p >> 8) & 0xFF, p & 0xFF) >= 110
+        }
+        if hit {
+            if (a < 0)
+                a := x
+        } else if (a >= 0) {
+            n += x - a >= 2 && x - a <= 10
+            a := -1
+        }
+        x++
+    }
+    return n
+}
 OppPin(p) {
     r := (p >> 16) & 0xFF, g := (p >> 8) & 0xFF, b := p & 0xFF
     return (r >= 120 && r <= 205 && g - r >= 10 && b - r >= 22 && b >= 170) || (r >= 150 && r - g >= 80 && r - b >= 80)
@@ -2013,10 +2035,6 @@ OppFindFish(ref) {
                 ok := false
                 for d in [-1, 0, 1]
                     ok := ok || OppPin(NumGet(Cap.bits, (ya * w + c + d) * 4, "uint"))
-                if (ok && yb < Cap.h) {
-                    p := NumGet(Cap.bits, (yb * w + c) * 4, "uint")
-                    ok := Max((p >> 16) & 0xFF, (p >> 8) & 0xFF, p & 0xFF) >= 60
-                }
                 if (ok && Abs(c - ref) < bestD)
                     best := c, bestD := Abs(c - ref)
             }
@@ -2234,15 +2252,26 @@ SenseOpp() {
                 OppY += d
                 break
             }
-    if (!br && (OppY < 0 || OppLost > 20) && (TestMode || A_TickCount - OppLocT > 120)) {
+    ; Живая игра 08.12 (02:33:59–02:34:12): мини-игра шла 13 с, а строка оставалась 699 (настоящая рамка — 685):
+    ; поиск запускался лишь после 20 неудач подряд и брал первую подходящую строку сверху. Теперь ищем сразу,
+    ; как только прошлая строка не подошла, и берём строку, под которой видны перегородки дорожки
+    if (!br && (TestMode || A_TickCount - OppLocT > 120)) {
         OppLocT := A_TickCount
         y := Max(y0 + 12, top - Round(45 * k)), y1 := Min(Cap.h - 40, top + BH - 12)
         while (y <= y1) {
-            if (br := OppRowOK(y)) {
-                OppY := y
+            if ((b2 := OppRowOK(y)) && OppSeps(y + 5, b2.l, b2.r) >= 3) {
+                br := b2, OppY := y
                 break
             }
             y++
+        }
+    }
+    ; рамка — 3–4 строки; все отступы считаем от её верхней строки (иначе строки зоны/уголков/вспышки плывут на 1–2 px)
+    if br {
+        loop 4 {
+            if !(b2 := OppBorder(OppY - 1))
+                break
+            OppY--, br := b2
         }
     }
     static keepFx := "", keepBar := 0, keepT := 0
@@ -2257,7 +2286,7 @@ SenseOpp() {
         OppLost++, LastFxMiss++
         if (OppLost > 30)
             OppZW := 0                               ; мини-игры нет — у следующей рыбы ширина зоны может быть другой
-        OppWhy := "нет рамки дорожки (строка " OppY ")"
+        OppWhy := "нет рамки дорожки (строка " OppY ", неудач подряд " OppLost ")"
         return {fx: "", bar: 0}
     }
     OppLost := 0, OppTL := br.l, OppTR := br.r, OppRed := br.red
@@ -2914,7 +2943,7 @@ FishSelfTest(list, out) {
                 OppReset()
             ot := OppStep(TestNow)
             oppOut := ";" (OppMark ? Round(OppMark.l - BX) ";" Round(OppMark.r - BX) : ";") ";" (OppBall.Length ? Round(OppBall[1].x - BX) ";" OppBall[1].y : ";")
-                . ";" Opp.ph ";" Opp.ev ";" (ot = "" ? "" : Round(ot - BX)) ";" (Opp.x2 = "" ? "" : Round(Opp.x2 - BX)) ";" Round(Opp.t2) ";" OppRed ";" OppY
+                . ";" Opp.ph ";" Opp.ev ";" (ot = "" ? "" : Round(ot - BX)) ";" (Opp.x2 = "" ? "" : Round(Opp.x2 - BX)) ";" Round(Opp.t2) ";" OppRed ";" OppY ";" OppWhy ";" OppZW ";" OppTL ";" OppTR
         }
         Cap.scr := scr
         DllCall("SelectObject", "ptr", mdc, "ptr", old)
@@ -3086,8 +3115,13 @@ CastBarSeen() {
 }
 
 ReelVisible() {
+    static n := 0
     s := Sense()
-    return s.fx != "" && s.bar
+    ok := s.fx != "" && s.bar
+    if (Rod != "opp")
+        return ok
+    n := ok ? n + 1 : 0                              ; Oppressor: два кадра подряд — одиночный кадр бывает ложным
+    return n >= 2
 }
 
 ; --- тест и настройка рыбалки ---
