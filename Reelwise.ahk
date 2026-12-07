@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.23"
+global APP_NAME := "Reelwise", APP_VER := "2.2.25"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1586,7 +1586,7 @@ Reel() {
     }
     ReleaseMouse()
     if (oppR && Opp.keyUp)
-        OppKey(false)
+        OppKey(false), Opp.burst := 0
     DreamInv := false
     UpdatePreview("", 0)
     try FileAppend("# рыба " FormatTime(, "HH:mm:ss") (calib ? " калибровка" : "") "`nt_ms,fish,zone_l,zone_r,predicted,note_x,note_eta,target,pred_center,press,resonance,zone_start_w,note_judged`n" dbg
@@ -1927,16 +1927,28 @@ OppPad() => Rod = "opp" ? Round(48 * OppK()) : 0
 OppX0() => BX - OppPad()
 OppReset() {
     global Opp := {ph: 0, t0: 0, mx: 0, seen: 0, gone: 0, wmin: 1, t1: 0, obs: [], x2: "", t2: 0, retry: false
-        , keyUp: 0, cool: 0, ev: "", got: false, prev: [], bt: 0}
+        , keyUp: 0, cool: 0, ev: "", got: false, prev: [], bt: 0, burst: 0, nextTap: 0, taps: ""}
     global OppTall := false, OppParry := 0, OppMiss := 0
 }
 OppKey(down) {
     if !TestMode
         Send("{" ActionKey (down ? " down" : " up") "}")
 }
+; Серия из 4 нажатий по 35 мс каждые 50 мс. Живая игра 07.12: одно нажатие на 30 мс игра не засчитала ни за
+; 0,1 с до падения шара, ни в момент пропажи рамки (MISS через 0,16 с, как без нажатия) — окно узкое, а
+; где оно точно, по записи не видно. Серия перекрывает 0…0,19 с после сигнала
 OppPress(now) {
-    OppKey(true)
-    Opp.keyUp := now + 30
+    Opp.burst := 4, Opp.nextTap := now
+    OppTap(now)
+}
+OppTap(now) {
+    o := Opp
+    if (o.keyUp && now >= o.keyUp)
+        OppKey(false), o.keyUp := 0
+    if (o.burst > 0 && !o.keyUp && now >= o.nextTap) {
+        OppKey(true)
+        o.keyUp := now + 35, o.nextTap := now + 50, o.burst--, o.taps .= Round(now - o.t0) " "
+    }
 }
 
 ; рамка дорожки на строке y: стальная (и над зоной тоже) или красная после промаха. -> {l, r, red} или 0
@@ -1966,6 +1978,10 @@ OppBorder(y) {
 OppRowOK(y) {
     br := OppBorder(y)
     if (!br || y + 5 >= Cap.h)
+        return 0
+    ; рамка — линия в 2–3 px: строкой выше её уже нет. Живая игра 07.12 (камера в пол): доски пола того же
+    ; серо-сиреневого цвета на 30 px выше дорожки принимались за рамку — 3 мини-игры подряд не узнаны
+    if OppBorder(y - 3)
         return 0
     w := Cap.w, base := Cap.bits + (y + 5) * w * 4, x := br.l, n := 0, t := 0
     while (x <= br.r) {
@@ -2300,11 +2316,10 @@ OppFit(o) {
 OppStep(now) {
     global OppTall, OppParry, OppMiss
     o := Opp, k := OppK(), m := OppMark, o.ev := ""
-    if (o.keyUp && now >= o.keyUp)
-        OppKey(false), o.keyUp := 0
+    OppTap(now)
     if (o.ph && OppRed && now - (o.ph = 1 ? o.t0 : o.t1) > 250) {
-        OppMiss++, o.ev := "miss" o.ph, o.ph := 0, o.cool := now + 2500, OppTall := false
-        try AddLog("Oppressor: промах (MISS)")
+        OppMiss++, o.ev := "miss" o.ph, o.ph := 0, o.cool := now + 2500, OppTall := false, o.burst := 0
+        try AddLog("Oppressor: промах (MISS) через " Round(now - o.t0) " мс после рамки; нажатия на " o.taps "мс")
     }
     switch o.ph {
         case 0:
@@ -2322,26 +2337,16 @@ OppStep(now) {
             else
                 o.gone++
             el := now - o.t0
-            OppTall := el > 950                       ; шар нужен только на подлёте (высокий снимок дорогой)
             ; шар пикирует к метке последние ~0,3 с. В записи парирование срабатывало ровно в момент падения,
             ; а без нажатия MISS приходил через ~0,1 с после него — значит клавишу надо нажать ДО падения:
             ; жмём, когда шар в 400 px над дорожкой (~0,1 с до удара). Запасной сигнал — рамка пропала
-            near := false, cur := []
-            if (el >= 1000)
-                for b in OppBall {
-                    if (Abs(b.x - o.mx) > 220 * k || b.y >= OppY - 60 * k)
-                        continue
-                    cur.Push([b.x, b.y])
-                    ; этот же круг кадр назад был выше: падает быстрее 1 px/мс (пике) и уже в 400 px над дорожкой
-                    for q in o.prev
-                        if (now - o.bt <= 80 && Abs(b.x - q[1]) <= 60 * k && (b.y - q[2]) / Max(1, now - o.bt) >= 1.0 * k
-                            && b.y - q[2] <= 400 * k && b.y >= OppY + 21 - 400 * k)
-                            near := true
-                }
-            o.prev := cur, o.bt := now
-            if (near || (o.gone >= 4 && el >= 1380) || el >= 1490) {
+            ; Живая проверка 07.12 (14:52): нажал за ~0,1 с ДО падения (по пикирующему шару) — MISS. Сжимающаяся рамка —
+            ; это подсказка времени: жать, когда она схлопнулась и пропала (в записи удачные парирования срабатывали
+            ; через 60–100 мс после пропажи рамки, а без нажатия MISS приходил через ~165 мс)
+            if ((o.gone >= 1 && o.wmin <= 0.40 && el >= 1250) || (o.gone >= 3 && el >= 1380) || el >= 1540) {
+                o.taps := ""
                 OppPress(now)
-                o.ph := 2, o.t1 := now, o.obs := [], o.x2 := "", o.got := false, o.ev := near ? "press1" : "press1g"
+                o.ph := 2, o.t1 := now, o.obs := [], o.x2 := "", o.got := false, o.ev := "press1"
                 OppTall := true
             }
         case 2:
@@ -2362,16 +2367,20 @@ OppStep(now) {
                     best := b, bd := d
             }
             if best {
-                if !o.got {
-                    o.got := true, OppParry++
-                    try AddLog("Oppressor: отбил — шар отскочил, слежу, куда упадёт")
-                }
                 o.obs.Push([now, best.x, best.y])
-                OppFit(o)
+                ; отскок — это когда круг два кадра подряд летит вверх (после промаха мимо пролетает что угодно)
+                if (!o.got && o.obs.Length >= 2 && best.y < o.obs[o.obs.Length - 1][3] - 4) {
+                    o.got := true, OppParry++
+                    try AddLog("Oppressor: отбил — шар отскочил (нажатия на " o.taps "мс после рамки), слежу, куда упадёт")
+                }
+                if o.got
+                    OppFit(o)
+                else if (o.obs.Length >= 4)
+                    o.obs := []
             }
             if (!o.got && el > 800)
                 o.ph := 0, o.cool := now + 500, OppTall := false, o.ev := "nobounce"
-            else if (o.x2 != "" && now >= o.t2 - 110) {     ; жмём чуть раньше второго падения (как первое)
+            else if (o.x2 != "" && now >= o.t2 - 60) {      ; серия нажатий накроет само падение
                 OppPress(now)
                 o.ph := 3, o.cool := now + 1200, OppTall := false, o.ev := "press2"
                 try AddLog("Oppressor: второе падение в x " Round(o.x2) " — парирую")
