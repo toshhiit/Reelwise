@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.22"
+global APP_NAME := "Reelwise", APP_VER := "2.2.23"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1316,8 +1316,8 @@ Reel() {
     ; перелетал рыбу на 100–200 px туда-обратно («на рыбе» 35–49%). Симулятор на этих рыбах: задержка 200 мс и
     ; жёсткость ×0,75 держат рыбу при реальной задержке 140–260 мс («на рыбе» 82–98%, было 29–84%)
     duskR := (Rod = "dusk" || DuskMode) && !AriaMode
-    opp := Rod = "opp"                              ; вики: полоса Oppressor в 1,3 раза быстрее
-    accel := AriaMode ? BarAccel * 2 : duskR ? DUSK_ACCEL : opp ? BarAccel * 1.3 : BarAccel, f := duskR ? 1 : BarAccel / accel
+    oppR := Rod = "opp"                              ; вики: полоса Oppressor в 1,3 раза быстрее
+    accel := AriaMode ? BarAccel * 2 : duskR ? DUSK_ACCEL : oppR ? BarAccel * 1.3 : BarAccel, f := duskR ? 1 : BarAccel / accel
     lagMs := duskR ? DUSK_LAG_MS : GameLagMs
     Kp := Stiffness * 0.5 * f * (duskR ? 0.75 : 1), Kd := Smooth * 0.4 * Sqrt(f), Ki := 0.0001
     hist := []
@@ -1343,7 +1343,7 @@ Reel() {
         }
         now := QpcMs()
         sn := Sense(), fx := sn.fx, bar := sn.bar
-        otx := opp ? OppStep(now) : ""
+        otx := oppR ? OppStep(now) : ""
         if (fx = "") {
             if (now - lastSeen > ReelEndMs)
                 break
@@ -1520,7 +1520,7 @@ Reel() {
                     tgt := nt, tv := 0
             }
         }
-        if (opp && otx != "") {                     ; метка внутри зоны с запасом, рыба — как можно ближе к центру
+        if (oppR && otx != "") {                     ; метка внутри зоны с запасом, рыба — как можно ближе к центру
             mm := Max(half - Max(12, half * 0.3), 4)
             tgt := Max(otx - mm, Min(otx + mm, fx)), tv := 0
         }
@@ -1572,7 +1572,7 @@ Reel() {
         }
         nn := AriaMode ? NextNote(now) : 0
         dbg .= Round(now - t0) "," Round(fx) "," Round(bar[1]) "," Round(bar[2]) "," predicted ","
-            . (opp ? (OppMark ? Round(OppMark.c) : OppBall.Length ? Round(OppBall[1].x) : "") "," Opp.ph Opp.ev : nn ? Round(nn.x) "," Round(nn.t - now) : ",")
+            . (oppR ? (OppMark ? Round(OppMark.c) : OppBall.Length ? Round(OppBall[1].x) : "") "," Opp.ph Opp.ev : nn ? Round(nn.x) "," Round(nn.t - now) : ",")
             . "," Round(tgt) "," Round(px) "," press "," (reson ? 1 : 0) "," Round(baseW) "," jd "`n"
         hist.Push([now, press])
         if (hist.Length > 40)
@@ -1585,7 +1585,7 @@ Reel() {
         }
     }
     ReleaseMouse()
-    if (opp && Opp.keyUp)
+    if (oppR && Opp.keyUp)
         OppKey(false)
     DreamInv := false
     UpdatePreview("", 0)
@@ -1597,7 +1597,7 @@ Reel() {
         , centerPct: frames ? Round(centered * 100 / frames) : 0
         , meanE: frames ? sumAbsE / frames : 1
         , swingsPerSec: crossings / secs, resMs: resMs, resTimes: resTimes, flips: ds.flips
-        , parry: opp ? OppParry : 0, miss: opp ? OppMiss : 0}
+        , parry: oppR ? OppParry : 0, miss: oppR ? OppMiss : 0}
 }
 
 ; пробуем шаг жёсткости/гашения; если следующая рыба вышла хуже — откатываем
