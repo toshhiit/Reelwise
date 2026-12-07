@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.25"
+global APP_NAME := "Reelwise", APP_VER := "2.2.26"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1927,30 +1927,26 @@ OppPad() => Rod = "opp" ? Round(48 * OppK()) : 0
 OppX0() => BX - OppPad()
 OppReset() {
     global Opp := {ph: 0, t0: 0, mx: 0, seen: 0, gone: 0, wmin: 1, t1: 0, obs: [], x2: "", t2: 0, retry: false
-        , keyUp: 0, cool: 0, ev: "", got: false, prev: [], bt: 0, burst: 0, nextTap: 0, taps: ""}
+        , keyUp: 0, cool: 0, ev: "", got: false, prev: [], bt: 0, burst: 0, glow: 0, taps: ""}
     global OppTall := false, OppParry := 0, OppMiss := 0
 }
 OppKey(down) {
     if !TestMode
         Send("{" ActionKey (down ? " down" : " up") "}")
 }
-; Серия из 4 нажатий по 35 мс каждые 50 мс. Живая игра 07.12: одно нажатие на 30 мс игра не засчитала ни за
-; 0,1 с до падения шара, ни в момент пропажи рамки (MISS через 0,16 с, как без нажатия) — окно узкое, а
-; где оно точно, по записи не видно. Серия перекрывает 0…0,19 с после сигнала
+; Нажатие с удержанием 120 мс, как у человека. Живая игра 07.12: нажатия на 30–35 мс игра не засчитала ни разу
+; (за 0,1 с до падения, в момент пропажи рамки, серией) — MISS приходил, как без нажатия
 OppPress(now) {
-    Opp.burst := 4, Opp.nextTap := now
-    OppTap(now)
+    o := Opp
+    if !o.keyUp
+        OppKey(true)
+    o.keyUp := now + 120, o.taps .= Round(now - o.t0) " "
 }
 OppTap(now) {
     o := Opp
     if (o.keyUp && now >= o.keyUp)
         OppKey(false), o.keyUp := 0
-    if (o.burst > 0 && !o.keyUp && now >= o.nextTap) {
-        OppKey(true)
-        o.keyUp := now + 35, o.nextTap := now + 50, o.burst--, o.taps .= Round(now - o.t0) " "
-    }
 }
-
 ; рамка дорожки на строке y: стальная (и над зоной тоже) или красная после промаха. -> {l, r, red} или 0
 OppBorder(y) {
     if (y < 0 || y >= Cap.h)
@@ -2114,7 +2110,21 @@ OppFindMark() {
         for j, b in C
             if (j > i && (d := b[2] - a[1]) >= 46 * k && d <= 152 * k && d > bd)
                 bd := d, best := {l: a[1], r: b[2], c: (a[1] + b[2]) / 2}
+    ; поле внутри рамки за ~0,25 с до её пропажи вспыхивает светло-голубым (161,192,220) — по этой смене цвета
+    ; владелец и жмёт парирование. Смотрим сразу за обоими уголками (штырь рыбы того же цвета, но он один)
+    if best
+        best.glow := OppGlowAt(best.l + 10) && OppGlowAt(best.r - 10)
     return best
+}
+OppGlowAt(x) {
+    n := 0
+    for dy in [7, 9, 11]
+        for dx in [-2, 0, 2] {
+            p := NumGet(Cap.bits, ((OppY + dy) * Cap.w + Max(0, Min(Cap.w - 1, x + dx))) * 4, "uint")
+            r := (p >> 16) & 0xFF, g := (p >> 8) & 0xFF, b := p & 0xFF
+            n += b >= 150 && g >= 135 && b - r >= 20
+        }
+    return n >= 6
 }
 OppDark(x, y) {
     if (x < 0 || y < 0 || x >= Cap.w || y >= Cap.h)
@@ -2253,7 +2263,7 @@ SenseOpp() {
     } else
         LastFx := fx, LastFxMiss := 0
     if (m := OppFindMark())
-        OppMark := {l: x0 + m.l, r: x0 + m.r, c: x0 + m.c}
+        OppMark := {l: x0 + m.l, r: x0 + m.r, c: x0 + m.c, glow: m.glow}
     bar := OppFindZone(m ? m.c : -1000)
     ; шары: чёрные круги, кроме почти неподвижных (чёрная причёска персонажа и питомцы игроков того же размера
     ; качаются на месте; шар за 0,1 с пролетает десятки пикселей, кроме самой вершины дуги)
@@ -2326,7 +2336,7 @@ OppStep(now) {
             if (m && now >= o.cool && !OppRed) {
                 if (++o.seen >= 2) {
                     f := (m.r - m.l) / (146 * k)
-                    o.ph := 1, o.t0 := now - OppAge(f) - 20, o.mx := m.c, o.gone := 0, o.wmin := f, o.prev := [], o.bt := 0, o.ev := "mark"
+                    o.ph := 1, o.t0 := now - OppAge(f) - 20, o.mx := m.c, o.gone := 0, o.wmin := f, o.prev := [], o.bt := 0, o.glow := 0, o.ev := "mark"
                     try AddLog("Oppressor: снаряд летит в x " Round(m.c) " — веду туда зону")
                 }
             } else
@@ -2343,10 +2353,12 @@ OppStep(now) {
             ; Живая проверка 07.12 (14:52): нажал за ~0,1 с ДО падения (по пикирующему шару) — MISS. Сжимающаяся рамка —
             ; это подсказка времени: жать, когда она схлопнулась и пропала (в записи удачные парирования срабатывали
             ; через 60–100 мс после пропажи рамки, а без нажатия MISS приходил через ~165 мс)
-            if ((o.gone >= 1 && o.wmin <= 0.40 && el >= 1250) || (o.gone >= 3 && el >= 1380) || el >= 1540) {
+            ; жмём по вспышке поля (2 кадра подряд); запасные сигналы — рамка пропала / вышло время
+            o.glow := m && m.glow ? o.glow + 1 : 0
+            if ((o.glow >= 2 && el >= 900) || (o.gone >= 2 && o.wmin <= 0.40 && el >= 1250) || (o.gone >= 3 && el >= 1380) || el >= 1540) {
                 o.taps := ""
                 OppPress(now)
-                o.ph := 2, o.t1 := now, o.obs := [], o.x2 := "", o.got := false, o.ev := "press1"
+                o.ph := 2, o.t1 := now, o.obs := [], o.x2 := "", o.got := false, o.ev := o.glow >= 2 ? "press1" : "press1g"
                 OppTall := true
             }
         case 2:
@@ -2380,7 +2392,7 @@ OppStep(now) {
             }
             if (!o.got && el > 800)
                 o.ph := 0, o.cool := now + 500, OppTall := false, o.ev := "nobounce"
-            else if (o.x2 != "" && now >= o.t2 - 60) {      ; серия нажатий накроет само падение
+            else if (o.x2 != "" && now >= o.t2 - 250) {     ; как первое: за ~0,25 с до падения
                 OppPress(now)
                 o.ph := 3, o.cool := now + 1200, OppTall := false, o.ev := "press2"
                 try AddLog("Oppressor: второе падение в x " Round(o.x2) " — парирую")
