@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.26"
+global APP_NAME := "Reelwise", APP_VER := "2.2.27"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -1309,7 +1309,7 @@ FishLoop() {
 ;  и управляет этим будущим положением. Каждый кадр игры — одно решение (частые клики).
 ; ---------------------------------------------------------------------
 Reel() {
-    global HoldBias, CalibLeft, DreamInv
+    global HoldBias, CalibLeft, DreamInv, WallL, WallR
     ; у Pinion's Aria зона разгоняется вдвое быстрее — те же нажатия дают вдвое больше, усиление меньше
     ; Duskwire: своя физика зоны. Подгонка по 8 рыбам 30.11–01.12 (23:50–00:05, рыбы бегают по всей дорожке):
     ; разгон ~1070 px/с² (а не 650), игра отвечает на клик через ~140–200 мс (а не 60). Со старыми числами макрос
@@ -1334,6 +1334,8 @@ Reel() {
     DreamInv := false
     dream := Rod = "dream", ds := DreamNew(t0), phist := []
     OppReset()
+    if oppR
+        WallL := "", WallR := ""
     while Running {
         ; Roblox потерял фокус (вышло другое окно) — отпустить мышь и ждать: иначе клики уйдут в чужое окно
         if !WinActive(ROBLOX) {
@@ -1414,7 +1416,9 @@ Reel() {
             ; (30.11, 23:09, Duskwire: ложная стенка ~1001 у самого центра, цель упёрлась в неё и рыба ушла)
             if (!zMoved && Abs(bar[1] - zStart) > 25)
                 zMoved := true
-            if zMoved {
+            ; Oppressor: после промаха зона оглушена 2 с и стоит, что ни жми, — это читалось как стенки дорожки
+            ; (живая игра 08.12: «края 621–973» посреди дорожки, зона не могла дойти до метки на x 1296)
+            if (zMoved && !oppR) {
                 WallLearn(fx, bar, hist)
                 ; не на Duskwire: рыба там белая (цвет не подбирается), а «рыба у стоящей зоны» — это старт подсечки.
                 ; 01.12, 00:05: настоящая рыба у центра (x 961, 949) стала «ложной», дальше 30 рыб сорвались
