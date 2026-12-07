@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.20"
+global APP_NAME := "Reelwise", APP_VER := "2.2.21"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -93,6 +93,25 @@ RodIdx() {
             return i
     return 0
 }
+; клавиша Special Action из настроек игры (список — как в самой игре; Command на Windows = клавиша Win).
+; Нужна удочкам с особым действием (Oppressor — парирование снаряда)
+global ACTION_NAMES := ["Space", "Shift (по умолчанию)", "Ctrl", "Alt", "Win (Command ⌘)", "F"]
+global ACTION_KEYS := ["Space", "LShift", "LCtrl", "LAlt", "LWin", "f"]
+global ActionKey := Ld("Rod", "ActionKey", "LShift")
+if !ActionIdx()
+    ActionKey := "LShift"
+ActionIdx() {
+    for i, k in ACTION_KEYS
+        if (k = ActionKey)
+            return i
+    return 0
+}
+SetActionKey(k) {
+    global ActionKey := k
+    IniWrite(k, INI, "Rod", "ActionKey")
+    try AddLog("Особое действие: " ACTION_NAMES[ActionIdx()])
+}
+PressAction() => Send("{" ActionKey "}")
 
 ; =============================== НАСТРОЙКИ: ОЦЕНКА ===============================
 global MUTATIONS := ["Abyssal", "Albino", "Amber", "Big", "Giant", "Bioluminescent", "Boreal"
@@ -303,9 +322,15 @@ BuildGui() {
     EdLag := Field(T, R2, 268, "Задержка игры, мс", GameLagMs)
     EdEquip := Field(T, R, 308, "Слот удочки", EquipKey, false)
     TgAuto := MkToggle(T, R2, 308, 198, "Автоподстройка", AutoTuneOn, (*) => ApplySettings(), 32)
+    G.SetFont("s9 norm c" C_TXT, "Segoe UI")
+    Add(T, "Text", "x" R " y348 w126 h32 +0x200 BackgroundTrans", "Особое действие")
+    G.SetFont("s10 norm c" C_TXT, "Segoe UI")
+    DdAction := Add(T, "DropDownList", "x" (R + 134) " y348 w" (RW - 134) " R6 Choose" ActionIdx() " Background" C_FIELD, ACTION_NAMES)
+    DdAction.OnEvent("Change", (*) => SetActionKey(ACTION_KEYS[DdAction.Value]))
+    try DllCall("uxtheme\SetWindowTheme", "ptr", DdAction.Hwnd, "str", "DarkMode_CFD", "ptr", 0)
+    try SendMessage(0x153, -1, 24, DdAction)
     G.SetFont("s9 norm c" C_MUTED, "Segoe UI")
-    Add(T, "Text", "x" R " y360 w" RW " h16 BackgroundTrans", "Shake: Enter; навигация в игре — клавиша \.")
-    Add(T, "Text", "x" R " y380 w" RW " h16 BackgroundTrans", "Пустой слот — удочка уже в руке")
+    Add(T, "Text", "x" R " y388 w" RW " h16 BackgroundTrans", "Shake: Enter, навигация — \ · пустой слот — удочка уже в руке")
     ; сила заброса: макрос смотрит на шкалу и отпускает на нужной доле; 100% = Perfect
     G.SetFont("s10 norm c" C_TXT, "Segoe UI Semibold")
     Add(T, "Text", "x" R " y412 w200 h20 BackgroundTrans", "Сила заброса")
