@@ -28,7 +28,7 @@ SetMouseDelay -1
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 DllCall("winmm\timeBeginPeriod", "uint", 1)      ; точный Sleep (1 мс вместо ~16 мс)
 
-global APP_NAME := "Reelwise", APP_VER := "2.2.27"
+global APP_NAME := "Reelwise", APP_VER := "2.2.28"
 global INI := A_ScriptDir "\settings.ini"
 global ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
 global AutoStart := false, QuitAfter := 0, StartTab := ""
@@ -177,7 +177,7 @@ global AriaTop := 800                              ; сколько строк �
 global NoteRows := [788, 718, 568, 418, 268, 118], NotePend := [], NotePrev := [[], [], [], [], [], []], NoteGot := 0, NoteMiss := 0, TestNow := ""
 ; Oppressor — см. SenseOpp / OppStep
 global OppY := -1, OppLost := 0, OppLocT := 0, OppMark := 0, OppBall := [], OppRed := false, OppTall := false
-global OppTL := 0, OppTR := 0, Opp := 0, OppParry := 0, OppMiss := 0
+global OppTL := 0, OppTR := 0, Opp := 0, OppParry := 0, OppMiss := 0, OppZW := 0, OppWhy := "", OppDbgT := 0
 
 ; самопроверка распознавания: --selftest картинка.png x y w h out.txt
 if (A_Args.Length >= 7 && A_Args[1] = "--selftest") {
@@ -1209,6 +1209,7 @@ FishLoop() {
                 break
             }
             trackFrames += AriaMode && AriaTrack
+            OppDiag()
             if (!WinActive(ROBLOX) && !WaitRoblox())    ; Enter — только в Roblox (не в чужое окно)
                 break
             ; кнопку SHAKE Enter не берёт (навигация «\» слетела) — жмём её мышью. Только если она
@@ -2028,7 +2029,9 @@ OppFindFish(ref) {
 ; зона: самый длинный не чёрный и не яркий отрезок строки (яркое — рыба, перегородки, уголки метки;
 ; чёрная дырка до 70 px — ромб «!» поверх зоны)
 OppFindZone(mc) {
-    static zw := 0, cand := 0, cn := 0
+    global OppZW
+    static cand := 0, cn := 0
+    zw := OppZW
     k := OppK(), w := Cap.w, base := Cap.bits + (OppY + 14) * w * 4, gap := 70 * k, mh := 74 * k
     x := OppTL + 6, x1 := OppTR - 6, a := -1, b := -1000, bl := -1, br := -1, cc := 0
     while (x <= x1) {
@@ -2072,8 +2075,8 @@ OppFindZone(mc) {
         cn++
     else
         cand := zn, cn := 1
-    if (cn >= 6 || !zw && cn >= 3)
-        zw := zn
+    if (cn >= 6 || !zw && cn >= 2)
+        zw := zn, OppZW := zn
     ; после промаха зона уже на ~15% (308 → 260 px) — это всё ещё зона; куски и склейки с меткой отличаются сильнее
     return (zw && zn >= zw * 0.7 && zn <= zw * 1.12) ? [bl, br] : 0
 }
@@ -2214,7 +2217,7 @@ OppGlow(y) {
     return n * 2 >= t
 }
 SenseOpp() {
-    global OppY, OppLost, OppLocT, OppMark, OppBall, OppRed, OppTL, OppTR, LastFx, LastFxMiss
+    global OppY, OppLost, OppLocT, OppMark, OppBall, OppRed, OppTL, OppTR, LastFx, LastFxMiss, OppZW, OppWhy
     CapInit()
     k := OppK(), top := OppTop()
     tall := TestMode || OppTall
@@ -2252,6 +2255,9 @@ SenseOpp() {
             return {fx: keepFx, bar: keepBar}
         }
         OppLost++, LastFxMiss++
+        if (OppLost > 30)
+            OppZW := 0                               ; мини-игры нет — у следующей рыбы ширина зоны может быть другой
+        OppWhy := "нет рамки дорожки (строка " OppY ")"
         return {fx: "", bar: 0}
     }
     OppLost := 0, OppTL := br.l, OppTR := br.r, OppRed := br.red
@@ -2289,6 +2295,8 @@ SenseOpp() {
         }
     }
     res := {fx: fx = "" ? "" : x0 + fx, bar: bar ? [x0 + bar[1], x0 + bar[2]] : 0}
+    OppWhy := fx = "" ? "дорожка есть (строка " OppY ", x " OppTL "–" OppTR "), рыбу не вижу" (bar ? "" : ", зону тоже")
+        : bar ? "" : "дорожка и рыба есть, зону не вижу (ширина в памяти " OppZW ")"
     if (res.fx != "")
         keepFx := res.fx, keepT := NowMs()
     if res.bar
@@ -2296,6 +2304,22 @@ SenseOpp() {
     return res
 }
 
+; Диагностика «мини-игра идёт, а макрос ждёт поклёвку» (живая игра 08.12): раз в 2 с, пока ждём, пишем в журнал,
+; что именно не узнано, и кладём снимок области в opp_debug (последние 40) — чтобы разобрать потом
+OppDiag() {
+    global OppDbgT
+    static n := 0, last := ""
+    if (Rod != "opp" || !Cap || A_TickCount - OppDbgT < 2000)
+        return
+    OppDbgT := A_TickCount
+    dir := A_ScriptDir "\opp_debug"
+    try DirCreate(dir)
+    n := Mod(n, 40) + 1
+    try SaveCap(dir "\wait_" Format("{:02}", n) ".png")
+    if (OppWhy != last && OppWhy != "")
+        try AddLog("Oppressor, жду поклёвку: " OppWhy " · снимок wait_" Format("{:02}", n) ".png")
+    last := OppWhy
+}
 ; сколько мс назад появилась рамка, если её ширина уже frac от начальной (сжатие неравномерное — таблица из записи)
 OppAge(frac) {
     static T := [[0.97, 300], [0.89, 440], [0.76, 570], [0.66, 700], [0.57, 830], [0.49, 970], [0.44, 1100], [0.40, 1230], [0.37, 1380]]
